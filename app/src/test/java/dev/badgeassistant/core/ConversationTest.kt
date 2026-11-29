@@ -1,0 +1,180 @@
+package dev.badgeassistant.core
+
+import dev.badgeassistant.brain.Brain
+import dev.badgeassistant.brain.BrainError
+import dev.badgeassistant.settings.ApiKeyStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ScriptedEars(vararg heard: Heard) : Ears {
+    val queue = ArrayDeque(heard.toList())
+    override suspend fun listen(timeoutMs: Long): Heard = queue.removeFirstOrNull() ?: Heard.Nothing
+}
+
+/** Each call takes the next script: deltas, then optionally an error; optionally waits on a gate first. */
+class ScriptedBrain : Brain {
+    data class Script(
+        val deltas: List<String>,
+        val error: BrainError.Kind? = null,
+        val gate: CompletableDeferred<Unit>? = null,
+    )
+
+    val scripts = ArrayDeque<Script>()
+    val calls = mutableListOf<Pair<Persona, List<Turn>>>()
+
+    override fun reply(persona: Persona, history: List<Turn>): Flow<String> {
+        calls += persona to history
+        val s = scripts.removeFirstOrNull() ?: Script(listOf("Okay."))
+        return flow {
+            s.gate?.await()
+            s.deltas.forEach { emit(it) }
+            s.error?.let { throw BrainError(it, "scripted") }
+        }
+    }
+}
+
+class RecordingVoice : Voice {
+    val spoken = mutableListOf<Pair<Persona, String>>()
+    var stopped = 0
+    var gate: CompletableDeferred<Unit>? = null
+    override suspend fun speak(persona: Persona, sentence: String) {
+        spoken += persona to sentence
+        gate?.await()
+    }
+    override fun stop() { stopped++ }
+}
+
+class RecordingBadge : BadgeLink {
+    val shownLog = mutableListOf<Pair<Persona, AvatarState>>()
+    override val connected: StateFlow<Boolean> = MutableStateFlow(true)
+    override val events: Flow<BadgeEvent> = emptyFlow()
+    override suspend fun show(persona: Persona, state: AvatarState) { shownLog += persona to state }
+}
+
+class FixedKeys(private var key: String?) : ApiKeyStore {
+    override fun get() = key
+    override fun set(key: String) { this.key = key }
+    override fun clear() { key = null }
+}
+
+class ConversationTest {
+    private val badge = RecordingBadge()
+    private val brain = ScriptedBrain()
+    private val voice = RecordingVoice()
+
+    private fun TestScope.conversation(ears: Ears, key: String? = "sk") =
+        Conversation(badge, ears, brain, voice, FixedKeys(key), CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()))
+
+    @Test fun fullTurn_walksStatesAndSpeaksSentences() = runTest {
+        brain.scripts += ScriptedBrain.Script(listOf("Hello", " there. How", " are you?"))
+        val c = conversation(ScriptedEars(Heard.Text("hi"), Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf("Hello there.", "How are you?"), voice.spoken.map { it.second })
+        assertEquals(
+            listOf(AvatarState.LISTENING, AvatarState.THINKING, AvatarState.TALKING, AvatarState.LISTENING, AvatarState.IDLE),
+            badge.shownLog.map { it.second },
+        )
+        assertEquals(AvatarState.IDLE, c.state.value)
+    }
+
+    @Test fun followUp_keepsHistoryWithinSession() = runTest {
+        brain.scripts += ScriptedBrain.Script(listOf("Reply one."))
+        brain.scripts += ScriptedBrain.Script(listOf("Reply two."))
+        val c = conversation(ScriptedEars(Heard.Text("hi"), Heard.Text("again"), Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(
+            listOf(Turn(Role.USER, "hi"), Turn(Role.ASSISTANT, "Reply one."), Turn(Role.USER, "again")),
+            brain.calls[1].second,
+        )
+    }
+
+    @Test fun historyClearedAfterIdle() = runTest {
+        val ears = ScriptedEars(Heard.Text("first"), Heard.Nothing)
+        val c = conversation(ears)
+        c.trigger(); advanceUntilIdle()
+        ears.queue += Heard.Text("second"); ears.queue += Heard.Nothing
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf(Turn(Role.USER, "second")), brain.calls[1].second)
+    }
+
+    @Test fun triggerWithPersona_switchesPersona() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("hi"), Heard.Nothing))
+        c.trigger(Persona.LEEROY); advanceUntilIdle()
+        assertTrue(voice.spoken.isNotEmpty() && voice.spoken.all { it.first == Persona.LEEROY })
+        assertTrue(badge.shownLog.all { it.first == Persona.LEEROY })
+        assertEquals(Persona.LEEROY, brain.calls.single().first)
+    }
+
+    @Test fun triggerWhileBusy_isIgnored() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        brain.scripts += ScriptedBrain.Script(listOf("Sure thing."), gate = gate)
+        val c = conversation(ScriptedEars(Heard.Text("hi"), Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(AvatarState.THINKING, c.state.value)
+        c.trigger(); advanceUntilIdle()
+        val voiceGate = CompletableDeferred<Unit>()
+        voice.gate = voiceGate
+        gate.complete(Unit); advanceUntilIdle()
+        assertEquals(AvatarState.TALKING, c.state.value)
+        c.trigger(Persona.LEEROY); advanceUntilIdle()
+        voiceGate.complete(Unit); advanceUntilIdle()
+        assertEquals(1, brain.calls.size)
+        assertEquals(Persona.LILI, c.persona.value)
+        assertEquals(AvatarState.IDLE, c.state.value)
+    }
+
+    @Test fun nothingHeard_returnsIdleWithoutCallingBrain() = runTest {
+        val c = conversation(ScriptedEars(Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(AvatarState.IDLE, c.state.value)
+        assertTrue(brain.calls.isEmpty())
+        assertTrue(voice.spoken.isEmpty())
+    }
+
+    @Test fun brainFailureMidStream_speaksApologyAndReturnsIdle() = runTest {
+        brain.scripts += ScriptedBrain.Script(listOf("Sure. "), error = BrainError.Kind.NETWORK)
+        val c = conversation(ScriptedEars(Heard.Text("hi"), Heard.Text("never heard")))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf("Sure.", ErrorLines.forKind(BrainError.Kind.NETWORK)), voice.spoken.map { it.second })
+        assertEquals(AvatarState.IDLE, c.state.value)
+        assertEquals(1, brain.calls.size)
+    }
+
+    @Test fun missingApiKey_speaksSetupHintWithoutCallingBrain() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("hi")), key = null)
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf(ErrorLines.NO_KEY), voice.spoken.map { it.second })
+        assertTrue(brain.calls.isEmpty())
+        assertEquals(AvatarState.IDLE, c.state.value)
+    }
+
+    @Test fun cancel_stopsVoiceAndReturnsIdle() = runTest {
+        voice.gate = CompletableDeferred()
+        brain.scripts += ScriptedBrain.Script(listOf("A long answer. "))
+        val c = conversation(ScriptedEars(Heard.Text("hi")))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(AvatarState.TALKING, c.state.value)
+        c.cancel(); advanceUntilIdle()
+        assertEquals(1, voice.stopped)
+        assertEquals(AvatarState.IDLE, c.state.value)
+    }
+
+    @Test fun ask_skipsFirstListen() = runTest {
+        val c = conversation(ScriptedEars(Heard.Nothing))
+        c.ask("typed question"); advanceUntilIdle()
+        assertEquals(listOf(Turn(Role.USER, "typed question")), brain.calls.single().second)
+    }
+}
