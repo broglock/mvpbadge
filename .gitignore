@@ -7,3 +7,6 @@ local.properties
 .superpowers/
 .idea/
 *.iml
+
+# Vosk model (fetched by tools/fetch-vosk-model.ps1)
+app/src/main/assets/model-en-us/
