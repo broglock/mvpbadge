@@ -44,6 +44,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.anthropic.java)
     implementation(libs.vosk.android)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
     implementation(libs.jna) { artifact { type = "aar" } }
 
     testImplementation(libs.junit)

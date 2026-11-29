@@ -25,6 +25,7 @@ class Conversation(
     private val firstListenTimeoutMs: Long = 8_000,
     private val followUpTimeoutMs: Long = 6_000,
     private val log: (String) -> Unit = {},
+    private val intro: IntroPlayer? = null,
 ) {
     private val _state = MutableStateFlow(AvatarState.IDLE)
     val state: StateFlow<AvatarState> = _state.asStateFlow()
@@ -63,6 +64,15 @@ class Conversation(
                 val text = pending ?: hear(p, timeout) ?: break
                 pending = null
                 timeout = followUpTimeoutMs
+
+                if (intro != null && IntroMatcher.matches(text)) {
+                    setState(p, AvatarState.TALKING)
+                    intro.play(p)
+                    log("intro played")
+                    history += Turn(Role.USER, text)
+                    history += Turn(Role.ASSISTANT, Intro.TRANSCRIPT)
+                    continue
+                }
 
                 if (keys.get().isNullOrBlank()) {
                     setState(p, AvatarState.TALKING)

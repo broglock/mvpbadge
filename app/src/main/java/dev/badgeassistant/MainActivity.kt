@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
                     if (showSettings) {
                         SettingsScreen(graph.keys) { showSettings = false }
                     } else {
-                        FakeBadgeScreen(graph.badge, status) { showSettings = true }
+                        FakeBadgeScreen(graph.badge, graph.intro.current, status) { showSettings = true }
                     }
                 }
             }

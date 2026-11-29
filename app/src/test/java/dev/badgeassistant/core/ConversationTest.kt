@@ -70,13 +70,69 @@ class FixedKeys(private var key: String?) : ApiKeyStore {
     override fun clear() { key = null }
 }
 
+class RecordingIntroPlayer : IntroPlayer {
+    val played = mutableListOf<Persona>()
+    var gate: CompletableDeferred<Unit>? = null
+    override suspend fun play(persona: Persona) {
+        played += persona
+        gate?.await()
+    }
+}
+
 class ConversationTest {
     private val badge = RecordingBadge()
     private val brain = ScriptedBrain()
     private val voice = RecordingVoice()
+    private val intro = RecordingIntroPlayer()
 
     private fun TestScope.conversation(ears: Ears, key: String? = "sk") =
-        Conversation(badge, ears, brain, voice, FixedKeys(key), CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()))
+        Conversation(
+            badge, ears, brain, voice, FixedKeys(key),
+            CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()),
+            intro = intro,
+        )
+
+    @Test fun whoAreYou_playsIntroWithoutCallingBrain() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("who are you?"), Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf(Persona.LILI), intro.played)
+        assertTrue(brain.calls.isEmpty())
+        assertTrue(voice.spoken.isEmpty())
+        assertEquals(
+            listOf(AvatarState.LISTENING, AvatarState.TALKING, AvatarState.LISTENING, AvatarState.IDLE),
+            badge.shownLog.map { it.second },
+        )
+    }
+
+    @Test fun whoAreYou_worksWithoutApiKey() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("who are you"), Heard.Nothing), key = null)
+        c.trigger(); advanceUntilIdle()
+        assertEquals(1, intro.played.size)
+        assertTrue(voice.spoken.none { it.second == ErrorLines.NO_KEY })
+    }
+
+    @Test fun introThenFollowUp_historyIncludesTranscript() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("who are you"), Heard.Text("what's on your blog"), Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(
+            listOf(
+                Turn(Role.USER, "who are you"),
+                Turn(Role.ASSISTANT, Intro.TRANSCRIPT),
+                Turn(Role.USER, "what's on your blog"),
+            ),
+            brain.calls.single().second,
+        )
+    }
+
+    @Test fun triggerDuringIntro_isIgnored() = runTest {
+        intro.gate = CompletableDeferred()
+        val c = conversation(ScriptedEars(Heard.Text("who are you"), Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        c.trigger(Persona.LEEROY); advanceUntilIdle()
+        intro.gate!!.complete(Unit); advanceUntilIdle()
+        assertEquals(Persona.LILI, c.persona.value)
+        assertEquals(1, intro.played.size)
+    }
 
     @Test fun fullTurn_walksStatesAndSpeaksSentences() = runTest {
         brain.scripts += ScriptedBrain.Script(listOf("Hello", " there. How", " are you?"))

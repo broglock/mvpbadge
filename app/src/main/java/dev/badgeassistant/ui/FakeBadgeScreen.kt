@@ -15,22 +15,45 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import dev.badgeassistant.core.FakeBadgeLink
+import kotlinx.coroutines.flow.StateFlow
 
 /** The phone's stand-in for the badge: a round 1.7"-style screen. Tap it like the real badge. */
 @Composable
-fun FakeBadgeScreen(badge: FakeBadgeLink, status: String, onSettings: () -> Unit) {
+fun FakeBadgeScreen(
+    badge: FakeBadgeLink,
+    introPlaying: StateFlow<ExoPlayer?>,
+    status: String,
+    onSettings: () -> Unit,
+) {
     val shown by badge.shown.collectAsState()
+    val player by introPlaying.collectAsState()
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
     ) {
-        AvatarFace(
-            persona = shown.first,
-            state = shown.second,
-            modifier = Modifier.size(260.dp).clip(CircleShape).clickable { badge.simulateTap() },
-        )
+        val badgeModifier = Modifier.size(260.dp).clip(CircleShape).clickable { badge.simulateTap() }
+        val p = player
+        if (p != null) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    }
+                },
+                update = { it.player = p },
+                onRelease = { it.player = null },
+                modifier = badgeModifier,
+            )
+        } else {
+            AvatarFace(persona = shown.first, state = shown.second, modifier = badgeModifier)
+        }
         Text("${shown.first.displayName} · ${shown.second.name.lowercase()}")
         Text(status)
         OutlinedButton(onClick = onSettings) { Text("Settings") }

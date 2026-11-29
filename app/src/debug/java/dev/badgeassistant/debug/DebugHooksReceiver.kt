@@ -27,6 +27,7 @@ class DebugHooksReceiver : BroadcastReceiver() {
             "dev.badgeassistant.LISTEN" -> graph.trigger(persona)
             "dev.badgeassistant.TAP" -> graph.badge.simulateTap()
             "dev.badgeassistant.CANCEL" -> graph.conversation.cancel()
+            "dev.badgeassistant.INTRO" -> graph.playIntro()
             "dev.badgeassistant.STATE" ->
                 L.i("STATE ${graph.conversation.persona.value.displayName} ${graph.conversation.state.value}")
         }

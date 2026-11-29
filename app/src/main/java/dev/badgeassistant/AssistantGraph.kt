@@ -3,6 +3,7 @@ package dev.badgeassistant
 import android.content.Context
 import dev.badgeassistant.android.AndroidEars
 import dev.badgeassistant.android.AndroidVoice
+import dev.badgeassistant.android.FakeBadgeIntroPlayer
 import dev.badgeassistant.android.L
 import dev.badgeassistant.android.VoskWakeWords
 import dev.badgeassistant.brain.ClaudeBrain
@@ -28,7 +29,8 @@ class AssistantGraph private constructor(context: Context) {
     private val ears = AndroidEars(context)
     private val wake = VoskWakeWords(context)
     private val brain = ClaudeBrain(apiKey = { keys.get() })
-    val conversation = Conversation(badge, ears, brain, voice, keys, scope, log = L::i)
+    val intro = FakeBadgeIntroPlayer(context)
+    val conversation = Conversation(badge, ears, brain, voice, keys, scope, log = L::i, intro = intro)
 
     private var running: Job? = null
 
@@ -61,6 +63,14 @@ class AssistantGraph private constructor(context: Context) {
     fun ask(text: String, persona: Persona? = null) {
         if (conversation.state.value == AvatarState.IDLE) wake.pause()
         conversation.ask(text, persona)
+    }
+
+    /** Debug: play the intro directly, outside a conversation. */
+    fun playIntro() {
+        scope.launch {
+            intro.play(conversation.persona.value)
+            L.i("intro played")
+        }
     }
 
     fun say(text: String) {
