@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".debug.DebugHooksReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.badgeassistant.ASK" />
+                <action android:name="dev.badgeassistant.SAY" />
+                <action android:name="dev.badgeassistant.LISTEN" />
+                <action android:name="dev.badgeassistant.TAP" />
+                <action android:name="dev.badgeassistant.CANCEL" />
+                <action android:name="dev.badgeassistant.STATE" />
+                <action android:name="dev.badgeassistant.INTRO" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

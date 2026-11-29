@@ -1,0 +1,77 @@
+package dev.badgeassistant
+
+import android.content.Context
+import dev.badgeassistant.android.AndroidEars
+import dev.badgeassistant.android.AndroidVoice
+import dev.badgeassistant.android.L
+import dev.badgeassistant.android.VoskWakeWords
+import dev.badgeassistant.brain.ClaudeBrain
+import dev.badgeassistant.core.AvatarState
+import dev.badgeassistant.core.BadgeEvent
+import dev.badgeassistant.core.Conversation
+import dev.badgeassistant.core.FakeBadgeLink
+import dev.badgeassistant.core.Persona
+import dev.badgeassistant.settings.KeystoreApiKeyStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.launch
+
+/** The app's single set of parts, shared by the service, the screen and the debug hooks. */
+class AssistantGraph private constructor(context: Context) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val badge = FakeBadgeLink()
+    val keys = KeystoreApiKeyStore(context)
+    val voice = AndroidVoice(context)
+    private val ears = AndroidEars(context)
+    private val wake = VoskWakeWords(context)
+    private val brain = ClaudeBrain(apiKey = { keys.get() })
+    val conversation = Conversation(badge, ears, brain, voice, keys, scope, log = L::i)
+
+    private var running: Job? = null
+
+    /** Starts wake words and wiring. Called by the service once the mic permission is granted. */
+    fun start() {
+        if (running?.isActive == true) return
+        running = scope.launch {
+            launch { wake.detections.collect { trigger(it) } }
+            launch { badge.events.filterIsInstance<BadgeEvent.Tap>().collect { trigger() } }
+            launch {
+                conversation.state.collect { s -> if (s == AvatarState.IDLE) wake.resume() else wake.pause() }
+            }
+        }
+        wake.start()
+        L.i("service started")
+    }
+
+    fun stop() {
+        running?.cancel()
+        conversation.cancel()
+        wake.stop()
+    }
+
+    // Every way of starting a turn releases the wake-word mic first, so speech recognition can use it.
+    fun trigger(persona: Persona? = null) {
+        if (conversation.state.value == AvatarState.IDLE) wake.pause()
+        conversation.trigger(persona)
+    }
+
+    fun ask(text: String, persona: Persona? = null) {
+        if (conversation.state.value == AvatarState.IDLE) wake.pause()
+        conversation.ask(text, persona)
+    }
+
+    fun say(text: String) {
+        scope.launch { voice.speak(conversation.persona.value, text) }
+    }
+
+    companion object {
+        @Volatile private var instance: AssistantGraph? = null
+        fun get(context: Context): AssistantGraph =
+            instance ?: synchronized(this) {
+                instance ?: AssistantGraph(context.applicationContext).also { instance = it }
+            }
+    }
+}
