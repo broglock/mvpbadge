@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,8 +31,11 @@ fun FakeBadgeScreen(
     introPlaying: StateFlow<ExoPlayer?>,
     status: String,
     realBadge: StateFlow<RealBadge.Status>,
+    parked: StateFlow<Boolean>,
+    onShowAvatar: () -> Unit,
     onSettings: () -> Unit,
 ) {
+    val isParked by parked.collectAsState()
     val real by realBadge.collectAsState()
     val shown by badge.shown.collectAsState()
     val player by introPlaying.collectAsState()
@@ -60,6 +64,11 @@ fun FakeBadgeScreen(
         Text("${shown.first.displayName} · ${shown.second.name.lowercase()}")
         Text(status)
         Text("Badge: ${real.name.lowercase()}")
+        if (isParked) {
+            // The badge is playing its own video after a side-button press; it does not report
+            // presses on that screen, so the avatar comes back from here (or a wake word).
+            Button(onClick = onShowAvatar) { Text("Show avatar on badge") }
+        }
         OutlinedButton(onClick = onSettings) { Text("Settings") }
     }
 }
