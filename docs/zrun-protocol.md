@@ -729,3 +729,35 @@ Code: `app/src/main/java/dev/badgeassistant/badge/`. `qx/` holds the QX codec an
   times. Ideas: smaller JPEGs (~2 KB like ZRun), pre-rendered frames, and checking whether
   `TransferTask` can skip `0x27` DevParamExtend when CRC16 is not needed.
 - ZRun must be closed while our app is connected; the badge accepts one app at a time.
+
+## 13. Badge speaker over classic Bluetooth (2026-11-30, investigation in progress)
+
+Sources: `apk/snoop-2026-11-30-b` (ZRun, morning) and `apk/snoop-2026-11-30-c` (our app, after
+re-pairing), decoded with a classic-link decoder (HCI security events, L2CAP results, AVDTP).
+Times below are UTC as in the snoop logs (phone local = UTC−5).
+
+- **Pairing.** Android removed the badge's bond at 10:44 local (`removeBond` from the Bluetooth
+  service). Re-paired by our app with `createBond()` by address (the badge is not discoverable for
+  classic). The resulting bond is LE Secure Connections with cross-transport key derivation:
+  BR/EDR and LE keys both present. ZRun also bonds over LE (`createBond(TRANSPORT_LE)` by reflection).
+- **Badge-initiated classic connect.** After a badge restart the badge pages the phone (`AcceptConnReq`). The link key is
+  accepted and encryption is on, so security is not the problem. HFP service-level connection completes and Android
+  makes the badge the active call-audio (SCO) device. **The badge drops the whole ACL after
+  ~5–20 s (reason 0x13)**, with or without ZRun.
+- **A2DP never stays up, even under ZRun.** The badge itself starts AVDTP: DISCOVER, GET_CAPS,
+  SET_CONFIG on the phone's SBC source SEP, then OPEN, and the media channel opens. Android
+  meanwhile runs its own DISCOVER/GET_CAPS on the same signalling channel (between SET_CONFIG and
+  OPEN). 30–240 ms after the media channel opens, the badge disconnects both AVDTP channels.
+  Android's own history shows A2DP CONNECTED→DISCONNECTING within 20–40 ms on every attempt
+  (08:55:52, 08:56:10, 13:42:56 local). Later phone-initiated AVDTP gets L2CAP "no resources".
+- The only collision-free A2DP setup seen (phone-initiated, 13:45:42 UTC) opened the media channel and stayed until the
+  badge dropped the ACL ~5 s later.
+- **From our app:** `BluetoothProfile.connect` by reflection is allowed for A2DP and denied for HFP
+  (needs MODIFY_PHONE_STATE). The phone cannot page the badge outside its own reconnect window
+  (HCI page timeout, status 0x04), so phone-initiated A2DP only works while the badge is connectable.
+- ZRun's "reconnect classic profiles" is the same reflection call, made 3.5 s after the
+  BLE connection (`fo/r.java` `AppBleManager$scheduleClassicProfileReconnect$1`).
+
+Open questions: why the badge drops A2DP right after OPEN (firmware policy vs. the interleaved
+DISCOVER); what makes it drop the ACL after ~5–20 s; whether streaming audio, or an SCO audio
+connection, keeps the link up.
