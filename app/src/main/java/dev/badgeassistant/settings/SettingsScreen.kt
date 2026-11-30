@@ -1,6 +1,8 @@
 package dev.badgeassistant.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.badgeassistant.badge.BadgeVideos
 import dev.badgeassistant.core.Persona
 import kotlinx.coroutines.flow.StateFlow
 
@@ -30,6 +33,7 @@ fun SettingsScreen(
     badgeMode: BadgeModeStore,
     persona: StateFlow<Persona>,
     onPersona: (Persona) -> Unit,
+    videos: BadgeVideos,
     onDone: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
@@ -37,7 +41,10 @@ fun SettingsScreen(
     val mode by badgeMode.mode.collectAsState()
     val current by persona.collectAsState()
 
-    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         Text("Persona")
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Persona.entries.forEach { p ->
@@ -50,6 +57,27 @@ fun SettingsScreen(
                 }
             }
         }
+
+        val currentVideo by videos.current.collectAsState()
+        val videoStatus by videos.status.collectAsState()
+        Text("Badge video (plays when the badge shows nothing else)")
+        videos.clips.forEach { clip ->
+            Row(
+                Modifier.fillMaxWidth().selectable(selected = currentVideo == clip.id, onClick = { videos.choose(clip.id) }),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = currentVideo == clip.id, onClick = { videos.choose(clip.id) })
+                Text(clip.title)
+            }
+        }
+        Text(
+            when (val st = videoStatus) {
+                is BadgeVideos.Status.Uploading -> "Putting \"${st.clip.title}\" on the badge…"
+                is BadgeVideos.Status.Done -> "\"${st.clip.title}\" is on the badge."
+                is BadgeVideos.Status.Failed -> "Couldn't put \"${st.clip.title}\" on the badge: ${st.reason}."
+                BadgeVideos.Status.Idle -> ""
+            },
+        )
 
         Text("Badge during conversations")
         BadgeMode.entries.forEach { option ->

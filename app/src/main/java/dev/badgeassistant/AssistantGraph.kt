@@ -8,6 +8,7 @@ import dev.badgeassistant.android.L
 import dev.badgeassistant.android.VoskWakeWords
 import dev.badgeassistant.badge.AvatarFrames
 import dev.badgeassistant.badge.BadgeEars
+import dev.badgeassistant.badge.BadgeVideos
 import dev.badgeassistant.badge.RealBadge
 import dev.badgeassistant.badge.RealBadgeLink
 import dev.badgeassistant.badge.audio.PcmRecognizer
@@ -35,6 +36,7 @@ class AssistantGraph private constructor(context: Context) {
     /** The real badge over Bluetooth (docs/zrun-protocol.md); connects in [start] when allowed. */
     val realBadge = RealBadge(context, scope)
     val frames = AvatarFrames(context.assets)
+    val badgeVideos = BadgeVideos(context, realBadge, scope)
     val badgeMode = BadgeModeStore(context)
     private val badges = MirrorBadgeLink(badge, RealBadgeLink(realBadge, frames, scope, badgeMode.mode))
     val keys = KeystoreApiKeyStore(context)

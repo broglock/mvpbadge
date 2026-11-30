@@ -1,11 +1,11 @@
 """Renders a looping "cyber defender" action clip for the badge's own wallpaper slot.
 
-Leeroy (the v4 hooded netrunner) holds a rotating shield ring while red attack tracers fly in from
+Leeroy (the v4 hooded netrunner) or LiLi (the v5 anime ninja, --persona lili) holds a rotating shield ring while red attack tracers fly in from
 the edges and are blocked with flashes; visor pulse, scanlines, short glitches, HUD text.
 Output: MJPEG AVI 368x368 (the badge's video format, docs/zrun-protocol.md section 5), looping.
 
     pip install pillow      (ffmpeg on PATH)
-    python tools/avatar/render_defender.py out.avi [--seconds 4] [--fps 12] [--q 10] [--preview sheet.png]
+    python tools/avatar/render_defender.py out.avi [--persona leeroy|lili] [--seconds 4] [--fps 12] [--q 14] [--preview sheet.png]
 """
 import math
 import os
@@ -30,9 +30,16 @@ def arg(name, default):
     return type(default)(sys.argv[sys.argv.index(name) + 1]) if name in sys.argv else default
 
 
-def base_image():
-    im = Image.open(os.path.join(ROOT, "tools", "whoami", "real_base.jpg")).convert("RGB")
-    im = im.crop((192, 159, 832, 799)).resize((SIZE, SIZE), Image.LANCZOS)
+def base_image(persona):
+    whoami = os.path.join(ROOT, "tools", "whoami")
+    if persona == "lili":
+        fg = Image.open(os.path.join(whoami, "ninja_fg.png")).convert("RGBA")
+        bg = Image.open(os.path.join(whoami, "ninja_bg.jpg")).convert("RGB")
+        bg = ImageEnhance.Brightness(bg.filter(ImageFilter.GaussianBlur(14))).enhance(0.5).convert("RGBA")
+        im = Image.alpha_composite(bg, fg).convert("RGB").crop((192, 184, 832, 824))
+    else:
+        im = Image.open(os.path.join(whoami, "real_base.jpg")).convert("RGB").crop((192, 159, 832, 799))
+    im = im.resize((SIZE, SIZE), Image.LANCZOS)
     # Dark, slightly blue-tinted, vignetted: the effects carry the colour; small MJPEG frames.
     im = ImageEnhance.Brightness(im).enhance(0.8)
     mask = Image.new("L", (SIZE, SIZE), 0)
@@ -67,15 +74,21 @@ R_SHIELD = 118
 R_EDGE = 205
 
 
-def frame(base, f, n, tracers, rng_glitch, hud_font, small_font):
+def frame(base, f, n, tracers, rng_glitch, hud_font, small_font, persona="leeroy"):
     t = f / n  # 0..1 over the loop
     im = base.copy().convert("RGBA")
     fx = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     d = ImageDraw.Draw(fx)
 
-    # Visor pulse.
     glow = 0.5 + 0.5 * math.sin(2 * math.pi * 2 * t)
-    d.rounded_rectangle((88, 112, 292, 182), radius=26, outline=CYAN + (int(90 + 120 * glow),), width=3)
+    if persona == "lili":
+        # Glowing eyes and a lit headband plate.
+        for (x, y) in ((135, 134), (251, 136)):
+            d.ellipse((x - 34, y - 28, x + 34, y + 28), outline=CYAN + (int(60 + 110 * glow),), width=3)
+        d.rounded_rectangle((128, 0, 250, 30), radius=6, outline=MAGENTA + (int(90 + 140 * glow),), width=3)
+    else:
+        # Visor pulse.
+        d.rounded_rectangle((88, 112, 292, 182), radius=26, outline=CYAN + (int(90 + 120 * glow),), width=3)
 
     # Rotating shield ring: segmented arcs, two layers turning opposite ways.
     for k in range(6):
@@ -141,12 +154,13 @@ def main():
     n = seconds * fps
     rng = random.Random(7)
     tracers = [Tracer(rng, period=n // 2, n_frames=n) for _ in range(10)]
-    base = base_image()
+    persona = arg("--persona", "leeroy")
+    base = base_image(persona)
     hud_font, small_font = font(24), font(15)
     tmp = tempfile.mkdtemp(prefix="defender-")
     frames = []
     for f in range(n):
-        im = frame(base, f, n, tracers, random.Random(f), hud_font, small_font)
+        im = frame(base, f, n, tracers, random.Random(f), hud_font, small_font, persona)
         im.save(os.path.join(tmp, f"f{f:04d}.png"))
         frames.append(im)
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"

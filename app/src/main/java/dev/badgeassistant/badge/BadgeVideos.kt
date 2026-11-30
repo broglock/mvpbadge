@@ -1,0 +1,58 @@
+package dev.badgeassistant.badge
+
+import android.content.Context
+import dev.badgeassistant.android.L
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+
+/**
+ * The looping clips the badge plays on its own whenever nothing else is on screen (its wallpaper,
+ * docs/zrun-protocol.md section 16). The badge holds one at a time; the app carries them all
+ * (assets/clips, rendered by tools/avatar/render_defender.py and render_mvp_cog.py) and swaps.
+ */
+class BadgeVideos(private val context: Context, private val badge: RealBadge, private val scope: CoroutineScope) {
+    data class Clip(val id: String, val title: String, val file: String)
+
+    sealed interface Status {
+        data object Idle : Status
+        data class Uploading(val clip: Clip) : Status
+        data class Done(val clip: Clip) : Status
+        data class Failed(val clip: Clip, val reason: String) : Status
+    }
+
+    val clips: List<Clip> = runCatching {
+        val a = JSONArray(context.assets.open("clips/clips.json").bufferedReader().readText())
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { Clip(it.getString("id"), it.getString("title"), it.getString("file")) } }
+    }.getOrDefault(emptyList())
+
+    private val prefs = context.getSharedPreferences("badge_video", Context.MODE_PRIVATE)
+    private val _current = MutableStateFlow(prefs.getString("current", null))
+    /** Id of the clip last put on the badge by the app. */
+    val current: StateFlow<String?> = _current
+    private val _status = MutableStateFlow<Status>(Status.Idle)
+    val status: StateFlow<Status> = _status
+
+    fun choose(id: String) {
+        val clip = clips.firstOrNull { it.id == id } ?: return
+        if (_status.value is Status.Uploading) return
+        _status.value = Status.Uploading(clip)
+        scope.launch {
+            val result = if (!badge.ready.value) {
+                Status.Failed(clip, "badge not connected")
+            } else {
+                val data = context.assets.open("clips/${clip.file}").readBytes()
+                val replaced = badge.replaceWallpaper(data, "v_${clip.id}.avi")
+                if (replaced != null) Status.Done(clip) else Status.Failed(clip, "upload failed")
+            }
+            if (result is Status.Done) {
+                prefs.edit().putString("current", clip.id).apply()
+                _current.value = clip.id
+            }
+            L.i("badge video ${clip.id}: $result")
+            _status.value = result
+        }
+    }
+}
