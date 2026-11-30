@@ -34,7 +34,7 @@ class AssistantGraph private constructor(context: Context) {
     val badge = FakeBadgeLink()
     /** The real badge over Bluetooth (docs/zrun-protocol.md); connects in [start] when allowed. */
     val realBadge = RealBadge(context, scope)
-    val frames = AvatarFrames()
+    val frames = AvatarFrames(context.assets)
     val badgeMode = BadgeModeStore(context)
     private val badges = MirrorBadgeLink(badge, RealBadgeLink(realBadge, frames, scope, badgeMode.mode))
     val keys = KeystoreApiKeyStore(context)

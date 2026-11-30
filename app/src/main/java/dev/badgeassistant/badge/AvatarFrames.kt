@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import dev.badgeassistant.core.AvatarState
 import dev.badgeassistant.core.Persona
+import android.content.res.AssetManager
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
 /**
@@ -15,8 +17,25 @@ import java.io.ByteArrayOutputStream
  * round panel, and the badge draws a shutter button over the bottom centre, so the face sits
  * in the upper part of the frame.
  */
-class AvatarFrames(private val quality: Int = 70) {
+class AvatarFrames(private val assets: AssetManager? = null, private val quality: Int = 70) {
     private val cache = HashMap<Triple<Persona, AvatarState, Int>, ByteArray>()
+    private val animation = HashMap<Pair<Persona, AvatarState>, List<ByteArray>>()
+
+    /**
+     * The animation frames for a persona and state: the rendered character art in
+     * assets/avatar (tools/avatar/render_avatar.py), or one drawn placeholder frame if missing.
+     * For IDLE, frame 0 is the resting face and frame 1 the blink.
+     */
+    @Synchronized
+    fun frames(persona: Persona, state: AvatarState): List<ByteArray> = animation.getOrPut(persona to state) {
+        val fromAssets = runCatching {
+            val manifest = JSONObject(assets!!.open("avatar/avatar.json").bufferedReader().readText())
+            val dir = persona.name.lowercase()
+            val list = manifest.getJSONObject(dir).getJSONArray(state.name.lowercase())
+            (0 until list.length()).map { i -> assets.open("avatar/$dir/${list.getString(i)}").readBytes() }
+        }.getOrNull()
+        fromAssets?.takeIf { it.isNotEmpty() } ?: listOf(jpeg(persona, state))
+    }
 
     @Synchronized
     fun jpeg(persona: Persona, state: AvatarState, w: Int = 368, h: Int = 368): ByteArray =

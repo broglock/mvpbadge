@@ -1,0 +1,44 @@
+{
+  "lili": {
+    "idle": [
+      "idle_0.jpg",
+      "idle_1.jpg"
+    ],
+    "listening": [
+      "listening_0.jpg",
+      "listening_1.jpg"
+    ],
+    "thinking": [
+      "thinking_0.jpg",
+      "thinking_1.jpg",
+      "thinking_2.jpg"
+    ],
+    "talking": [
+      "talking_0.jpg",
+      "talking_1.jpg",
+      "talking_2.jpg",
+      "talking_3.jpg"
+    ]
+  },
+  "leeroy": {
+    "idle": [
+      "idle_0.jpg",
+      "idle_1.jpg"
+    ],
+    "listening": [
+      "listening_0.jpg",
+      "listening_1.jpg"
+    ],
+    "thinking": [
+      "thinking_0.jpg",
+      "thinking_1.jpg",
+      "thinking_2.jpg"
+    ],
+    "talking": [
+      "talking_0.jpg",
+      "talking_1.jpg",
+      "talking_2.jpg",
+      "talking_3.jpg"
+    ]
+  }
+}

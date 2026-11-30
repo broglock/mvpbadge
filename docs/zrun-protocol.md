@@ -847,3 +847,22 @@ pushed picture. Whether that mode keeps A2DP is unknown, and it can only be ente
 Conclusion: with this firmware, the badge speaker is only available while its chat screen shows and
 no file transfer is running. The avatar (any pushed picture) and badge audio are mutually exclusive.
 Changing that needs a firmware change by the maker (Shenzhen Zijun Technology).
+
+## 15. Avatar art and animation (2026-11-30)
+
+Frames are pre-rendered by `tools/avatar/render_avatar.py` from the owner's existing character art
+(LiLi = v5 anime ninja via `tools/whoami/ninja_fg.png` + blurred `ninja_bg.jpg`; Leeroy = v4 hooded
+netrunner `real_base.jpg`). Output: `app/src/main/assets/avatar/<persona>/<state>_<n>.jpg` + `avatar.json`.
+States: idle (rest + blink), listening (cyan ring, 2 frames), thinking (magenta arcs, 3), talking
+(LED bars on the mask, 4). `RealBadgeLink` cycles the current state's frames back to back.
+
+Measured on the badge (each frame = `0xDC {08}` + RCSP transfer of `photopreview.jpeg`):
+
+| Frame size | Time per frame |
+|---|---|
+| 12–13 KB (JPEG q40) | 1.2–1.6 s |
+| 7–8 KB (q25 + dark vignette) | 0.85–1.05 s |
+| 3–5 KB (placeholder faces) | 0.55–0.8 s |
+
+Roughly 0.5 s per frame is fixed transfer overhead (prepare, start, pull, name, stop), so animation
+tops out at about 1–1.5 frames per second.

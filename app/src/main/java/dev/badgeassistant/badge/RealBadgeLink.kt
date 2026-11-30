@@ -13,17 +13,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * [BadgeLink] for the real badge (docs/zrun-protocol.md sections 12-13):
- * - IDLE: our avatar frame, through the badge's camera-preview mode.
- * - LISTENING / THINKING / TALKING: the badge's own AI chat screen stays open for the whole
- *   session. That is what makes the badge connect its A2DP speaker, and it shows a status, the
- *   owner's question and each answer sentence as text. A keep-alive stops the badge from closing it.
+ * [BadgeLink] for the real badge (docs/zrun-protocol.md sections 12-13).
+ * - Avatar on the badge (IDLE always; every state in [BadgeMode.AVATAR]): the persona's frames
+ *   from [AvatarFrames] are animated by pushing them one after another as fast as the badge
+ *   accepts them (~0.5-1 s each); the idle face blinks every few seconds.
+ * - [BadgeMode.BADGE_VOICE] conversations: the badge's own AI chat screen stays open for the whole
+ *   session, which is what makes the badge connect its A2DP speaker. It shows a status, the
+ *   owner's question and each answer sentence; a keep-alive stops the badge from closing it.
  * [show] never waits; [saying] waits up to a few seconds for the badge's speaker link.
- * In [BadgeMode.AVATAR] every state is an avatar frame and the phone does the talking.
  */
 class RealBadgeLink(
     private val badge: RealBadge,
@@ -37,34 +39,79 @@ class RealBadgeLink(
     // Start with the idle face so the badge shows the avatar as soon as it connects.
     private val wanted = MutableStateFlow(Persona.DEFAULT to AvatarState.IDLE)
 
+    private data class Snapshot(val persona: Persona, val state: AvatarState, val redraw: Int, val mode: BadgeMode)
+
+    private fun snapshot() = Snapshot(wanted.value.first, wanted.value.second, badge.redraw.value, mode.value)
+    private val changes = combine(wanted, badge.redraw, mode) { w, r, m -> Snapshot(w.first, w.second, r, m) }
+
     init {
-        scope.launch {
-            combine(wanted, badge.redraw, badge.ready, mode) { w, _, ready, _ -> w.takeIf { ready } }
-                .conflate()
-                .collect { w -> if (w != null) apply(w.first, w.second) }
-        }
-        scope.launch {
-            while (true) {
-                delay(KEEP_ALIVE_MS)
-                val state = wanted.value.second
-                if (state == AvatarState.IDLE || !badge.ready.value || mode.value == BadgeMode.AVATAR) continue
-                if (!badge.isChatOpen) {
-                    L.i("badge: chat screen was closed mid-session, reopening")
+        scope.launch { animate() }
+        scope.launch { keepChatAlive() }
+    }
+
+    private fun avatarFor(s: Snapshot) = s.mode == BadgeMode.AVATAR || s.state == AvatarState.IDLE
+
+    /** One loop drives the badge screen; frame pushes are never cut off half-way. */
+    private suspend fun animate() {
+        var shown: Snapshot? = null   // what the screen shows now
+        var index = 0
+        var lastBlink = System.currentTimeMillis()
+        while (true) {
+            if (!badge.ready.value) {
+                badge.ready.first { it }
+                shown = null
+            }
+            val s = snapshot()
+            if (!avatarFor(s)) {
+                // Badge voice conversation: the badge's chat screen, set once per state.
+                if (shown != s) {
                     badge.chatScreen(true)
+                    badge.chatStatus(statusFor(s.state))
+                    shown = s
                 }
-                badge.chatStatus(statusFor(state))
+                waitForChange(s, Long.MAX_VALUE)
+                continue
+            }
+            val list = frames.frames(s.persona, s.state)
+            val sameScene = shown?.let { it.persona == s.persona && it.state == s.state && it.redraw == s.redraw } == true
+            if (!sameScene) index = 0
+            if (s.state == AvatarState.IDLE) {
+                // Resting face; blink (frame 1, then back to 0) every few seconds.
+                if (!sameScene) {
+                    push(list[0]); shown = s; lastBlink = System.currentTimeMillis()
+                } else if (list.size > 1 && System.currentTimeMillis() - lastBlink >= BLINK_EVERY_MS) {
+                    push(list[1]); push(list[0]); lastBlink = System.currentTimeMillis()
+                }
+                val untilBlink = BLINK_EVERY_MS - (System.currentTimeMillis() - lastBlink)
+                waitForChange(s, untilBlink.coerceIn(50, BLINK_EVERY_MS))
+            } else {
+                push(list[index % list.size]); index++; shown = s
+                if (list.size == 1) waitForChange(s, Long.MAX_VALUE)
             }
         }
     }
 
-    private suspend fun apply(persona: Persona, state: AvatarState) {
-        if (mode.value == BadgeMode.AVATAR || state == AvatarState.IDLE) {
-            badge.chatScreen(false)
-            val info = badge.info
-            badge.showFrame(frames.jpeg(persona, state, info?.pictureW ?: 368, info?.pictureH ?: 368))
-        } else {
-            badge.chatScreen(true)
-            badge.chatStatus(statusFor(state))
+    private suspend fun push(jpeg: ByteArray) {
+        if (badge.isChatOpen) badge.chatScreen(false)
+        badge.showFrame(jpeg)
+    }
+
+    private suspend fun waitForChange(s: Snapshot, timeoutMs: Long) {
+        withTimeoutOrNull(timeoutMs) {
+            changes.first { it.persona != s.persona || it.state != s.state || it.redraw != s.redraw || it.mode != s.mode }
+        }
+    }
+
+    private suspend fun keepChatAlive() {
+        while (true) {
+            delay(KEEP_ALIVE_MS)
+            val s = snapshot()
+            if (avatarFor(s) || !badge.ready.value) continue
+            if (!badge.isChatOpen) {
+                L.i("badge: chat screen was closed mid-session, reopening")
+                badge.chatScreen(true)
+            }
+            badge.chatStatus(statusFor(s.state))
         }
     }
 
@@ -100,5 +147,6 @@ class RealBadgeLink(
     private companion object {
         const val KEEP_ALIVE_MS = 4_000L
         const val A2DP_WAIT_MS = 3_000L
+        const val BLINK_EVERY_MS = 5_000L
     }
 }
