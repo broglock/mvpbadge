@@ -148,7 +148,8 @@ class JlLink(context: Context, private val scope: CoroutineScope) {
      * Push a local file to the badge with RCSP large-file transfer. The badge stores it under
      * the local file's name (it asks for it with LARGE_FILE_TRANSFER_GET_NAME).
      */
-    suspend fun pushFile(path: String, timeoutMs: Long = 30_000): Boolean {
+    // The badge takes files at ~10 KB/s: allow 30 s plus 250 ms per KB (a 372 KB clip gets ~2 min).
+    suspend fun pushFile(path: String, timeoutMs: Long = 30_000 + java.io.File(path).length() / 4): Boolean {
         val online = FileBrowseManager.getInstance().onlineDev
         val storage = online.firstOrNull { it.name.contains("SD Card 1") } ?: DeviceChoseUtil.getTargetDev()
         if (storage == null) {

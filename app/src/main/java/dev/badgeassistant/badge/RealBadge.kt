@@ -63,6 +63,9 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     /** Bumped whenever the badge's screen no longer shows our last frame (reconnect, after the mic). */
     private val _redraw = MutableStateFlow(0)
     val redraw: StateFlow<Int> = _redraw
+    private val _uploading = MutableStateFlow(false)
+    /** True while a wallpaper upload runs: nothing else may be sent to the badge meanwhile. */
+    val uploading: StateFlow<Boolean> = _uploading
 
     var info: BadgeInfo? = null
         private set
@@ -351,6 +354,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     }
 
     private companion object {
+        const val UPLOAD_SETTLE_MS = 1_000L
         const val CAMERA_SETTLE_MS = 1_200L
         const val RECONNECT_FAST_MS = 300L
 
@@ -403,11 +407,19 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
      * wallpaper: the badge plays it whenever nothing else is on screen. Returns the deleted names.
      */
     suspend fun replaceWallpaper(data: ByteArray, name: String): List<String>? {
-        val old = ops.withLock { if (_ready.value) files.listMedia() else null } ?: return null
-        L.i("badge: media folder has ${old.map { it.name }}")
-        val deleted = ops.withLock { files.delete(old) }
-        L.i("badge: deleted $deleted of ${old.size}")
-        return if (setWallpaper(data, name)) old.map { it.name } else null
+        _uploading.value = true // pauses the avatar animator and chat keep-alive
+        try {
+            ops.withLock { } // let a frame push already under way finish
+            delay(UPLOAD_SETTLE_MS)
+            val old = ops.withLock { if (_ready.value) files.listMedia() else null } ?: return null
+            L.i("badge: media folder has ${old.map { it.name }}")
+            val deleted = ops.withLock { files.delete(old) }
+            L.i("badge: deleted $deleted of ${old.size}")
+            return if (setWallpaper(data, name)) old.map { it.name } else null
+        } finally {
+            _uploading.value = false
+            _redraw.value++ // resume: redraw the avatar
+        }
     }
 
     /**

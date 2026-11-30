@@ -61,6 +61,12 @@ class RealBadgeLink(
                 badge.ready.first { it }
                 shown = null
             }
+            if (badge.uploading.value) {
+                L.i("badge: avatar paused for an upload")
+                badge.uploading.first { !it }
+                shown = null
+                continue
+            }
             val s = snapshot()
             if (!avatarFor(s)) {
                 // Badge voice conversation: the badge's chat screen, set once per state.
@@ -93,7 +99,9 @@ class RealBadgeLink(
 
     /** Pushes a frame for scene [s], unless the conversation has moved on by the time the badge is free. */
     private suspend fun push(jpeg: ByteArray, s: Snapshot) {
-        val stillWanted = { snapshot().let { now -> avatarFor(now) && now.state == s.state && now.persona == s.persona } }
+        val stillWanted = {
+            !badge.uploading.value && snapshot().let { now -> avatarFor(now) && now.state == s.state && now.persona == s.persona }
+        }
         if (badge.isChatOpen) badge.chatScreen(false, stillWanted = stillWanted)
         badge.showFrame(jpeg, stillWanted = stillWanted)
     }
@@ -108,7 +116,7 @@ class RealBadgeLink(
         while (true) {
             delay(KEEP_ALIVE_MS)
             val s = snapshot()
-            if (avatarFor(s) || !badge.ready.value) continue
+            if (avatarFor(s) || !badge.ready.value || badge.uploading.value) continue
             if (!badge.isChatOpen) {
                 L.i("badge: chat screen was closed mid-session, reopening")
                 badge.chatScreen(true)
