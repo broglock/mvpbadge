@@ -18,6 +18,7 @@
                 <action android:name="dev.badgeassistant.BADGE_DISCONNECT" />
                 <action android:name="dev.badgeassistant.BADGE_ASR" />
                 <action android:name="dev.badgeassistant.BADGE_PAIR" />
+                <action android:name="dev.badgeassistant.BADGE_AUDIO" />
             </intent-filter>
         </receiver>
     </application>

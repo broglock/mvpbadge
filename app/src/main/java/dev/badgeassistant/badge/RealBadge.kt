@@ -240,6 +240,33 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         L.w("badge: sdp: no audio services found: ${dev.uuids?.joinToString { it.uuid.toString().substring(4, 8) }}")
     }
 
+    /**
+     * Experiment (docs/zrun-protocol.md section 13): ask Android to connect the badge's A2DP (2)
+     * and HFP (1) profiles from the phone side, the way ZRun does: BluetoothProfile.connect via
+     * reflection. Logs each profile's state and whether the call is allowed for this app.
+     */
+    suspend fun connectAudioProfiles() {
+        val mac = prefs.getString("mac", null) ?: return L.w("badge: audio: address unknown")
+        val dev = adapter().getRemoteDevice(mac)
+        for (profile in listOf(android.bluetooth.BluetoothProfile.A2DP, android.bluetooth.BluetoothProfile.HEADSET)) {
+            val proxy = CompletableDeferred<android.bluetooth.BluetoothProfile>()
+            adapter().getProfileProxy(context, object : android.bluetooth.BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(p: Int, bp: android.bluetooth.BluetoothProfile) { proxy.complete(bp) }
+                override fun onServiceDisconnected(p: Int) {}
+            }, profile)
+            val bp = withTimeoutOrNull(3_000) { proxy.await() } ?: continue
+            try {
+                L.i("badge: audio: profile $profile state before ${bp.getConnectionState(dev)}")
+                val r = runCatching { bp.javaClass.getMethod("connect", BluetoothDevice::class.java).invoke(bp, dev) }
+                L.i("badge: audio: profile $profile connect -> ${r.getOrNull()} ${r.exceptionOrNull()?.let { (it.cause ?: it).toString() } ?: ""}")
+                delay(4_000)
+                L.i("badge: audio: profile $profile state after ${bp.getConnectionState(dev)}")
+            } finally {
+                adapter().closeProfileProxy(profile, bp)
+            }
+        }
+    }
+
     // ---------- screen ----------
 
     /** Shows a JPEG (at the badge's picture size) through camera-preview mode. */
