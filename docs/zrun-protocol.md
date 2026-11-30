@@ -866,3 +866,16 @@ Measured on the badge (each frame = `0xDC {08}` + RCSP transfer of `photopreview
 
 Roughly 0.5 s per frame is fixed transfer overhead (prepare, start, pull, name, stop), so animation
 tops out at about 1–1.5 frames per second.
+
+## 16. Side buttons (2026-11-30)
+
+- **Idle / camera-preview screen:** the owner pressed both side buttons (short, long, double).
+  Nothing reached the phone: no QX, RCSP, AVRCP or HFP event. The firmware handles them locally.
+- **Badge chat screen (badge voice conversation):** each press made the badge **leave its chat
+  screen**, sending `0xE0 {06 00}` ("chat closed"). One press, probably a long one, also sent `0xE0 {05 00}` first.
+  The badge then drops A2DP and its links as with any chat close (§13.2).
+- The badge's on-screen shutter button (drawn by the firmware over camera-preview frames; its size
+  cannot be changed from the app) sends `0x81 {01}`.
+
+App mapping: a `0xE0 {06}` the app did not cause (the chat screen was open on our side) ends the
+conversation. The badge also echoes `0xE0 {06}` after the app's own close, which is ignored.

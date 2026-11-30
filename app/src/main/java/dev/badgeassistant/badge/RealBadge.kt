@@ -227,7 +227,19 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
             }
             Qx.CHAT_EVENT -> {
                 when (first) {
-                    6 -> { chatOpen = false; L.i("badge: closed its chat screen") }
+                    6 -> {
+                        // A side-button press on the chat screen sends this (the badge treats the
+                        // buttons as "back"); so does the badge echoing our own close. Only a close
+                        // we did not ask for means the owner wants out: end the conversation.
+                        val wasOpen = chatOpen
+                        chatOpen = false
+                        if (wasOpen) {
+                            L.i("badge: owner left the chat screen (side button), ending the conversation")
+                            _events.tryEmit(BadgeEvent.Tap)
+                        } else {
+                            L.i("badge: closed its chat screen")
+                        }
+                    }
                     // 0xE0 {04} arrives by itself ~0.7 s after the badge's mic starts: not a press (2026-11-30).
                     else -> L.i("badge: chat event ${f.payload.toHex()}")
                 }
