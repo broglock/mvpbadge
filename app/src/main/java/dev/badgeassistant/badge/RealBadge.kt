@@ -511,7 +511,9 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
             L.i("badge: utterance end $result after ${System.currentTimeMillis() - t0} ms")
             q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t))
             withTimeoutOrNull(3_000) { sess.ended.await() }
-            q.send(Qx.CHAT_OPST, byteArrayOf(2)) // badge UI: recording finished
+            // Status 2 ("recording saved") makes the badge show "syncing" until text arrives; we
+            // transcribe on the phone, so go straight to "thinking" instead.
+            q.send(Qx.CHAT_OPST, byteArrayOf(4))
             if (!eos.sawSpeech) return@withLock ShortArray(0)
             val out = ShortArray(chunks.sumOf { it.size })
             var pos = 0
