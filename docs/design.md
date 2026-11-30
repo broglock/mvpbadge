@@ -3,6 +3,25 @@
 Date: 2026-11-29
 Status: reviewed, awaiting owner approval
 
+## 2026-11-30 badge change
+
+The badge that arrived is **not** the INNCNN / Bagibagi badge this document assumed.
+Bagibagi will not connect to it. The real badge pairs with **ZRun** (`com.zijun.zrun`
+v2.9.9, Shenzhen Zijun Technology, zgntec.com; the manual calls it "Badgemate").
+It advertises as **E87** and shows up on USB as VID 0x3654 / PID 0x4B55 ("BR35 UDISK" + USB
+Audio + HID). The chip is JieLi.
+
+**The Bagibagi findings below ("What we know about the badge", the UUIDs, command list,
+Bluetrum) no longer apply.** Read them as history. The protocol is now documented in
+[zrun-protocol.md](zrun-protocol.md). In short:
+- control and badge events use the vendor "QX" protocol on `C2E6FD00` (write FD02, notify FD01);
+- media upload (JPEG or MJPEG AVI, sized to what the badge reports) and mic audio
+  (OPUS 16 kHz) use JieLi RCSP on `AE00`/`AE01`/`AE02`, behind a JieLi auth handshake;
+- the speaker uses A2DP.
+
+ZRun has no command to switch between stored clips, so the pre-uploaded-clip avatar
+approach needs re-testing. See zrun-protocol.md §9.
+
 ## Intent
 
 Turn an INNCNN 1.7" touchscreen digital badge into the face and voice of a

@@ -10,3 +10,6 @@ local.properties
 
 # Vosk model (fetched by tools/fetch-vosk-model.ps1)
 app/src/main/assets/model-en-us/
+
+# Pulled vendor APKs and decompiled code (never commit)
+apk/
