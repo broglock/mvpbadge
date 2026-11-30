@@ -22,9 +22,16 @@ class BadgeEars(
             return fallback.listen(timeoutMs)
         }
         if (pcm.isEmpty()) return Heard.Nothing
+        // Show "thinking" as soon as the owner stops talking, not after recognition (~1.5 s later).
+        badge.chatStatus(THINKING)
         val t0 = System.currentTimeMillis()
         val text = recognizer.recognize(pcm)
         L.i("heard (badge mic, ${pcm.size / 16} ms audio, asr ${System.currentTimeMillis() - t0} ms): ${text ?: "<nothing>"}")
         return text?.let { Heard.Text(it) } ?: Heard.Nothing
+    }
+
+    private companion object {
+        /** Badge chat-screen status code for "thinking". */
+        const val THINKING = 4
     }
 }
