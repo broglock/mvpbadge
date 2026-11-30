@@ -24,7 +24,9 @@ the JieLi watch SDK stack: `com/jieli/jl_rcsp`, `bluetooth_connect`, `watchtool`
 `libjl_fatfs`, `libjl_pack_format`, `libjl_opus`, `libjl_speex`.
 `RcspConstant.JL_VID = 1494` (0x05D6). The SDK's chip enum
 (`com/jieli/bluetooth_connect/constant/JLChipFlag`) has no BR35 entry. The badge reports
-its own `sdkType` at runtime in the RCSP TargetInfo response.
+its own `sdkType` at runtime in the RCSP TargetInfo response. **The capture confirms
+sdkType 13 = `JL707N_WATCH` and project code `jl_sdk_ac697_publish` (§8.2).** The badge
+therefore runs JieLi's watch SDK firmware.
 
 **Two protocols on the same BLE device:**
 
@@ -270,7 +272,8 @@ text `0x41 {type, lenLE16, UTF-8 "title:body"}`; file state `0x87`; OTA `0x84`, 
   with `AVI ` at offset 8.
 - **Resolution: reported by the badge** (`0xC7` picW × picH). The fallback when nothing is
   reported is **368 × 368**, hard-coded in `sp/g7.java` `H()`, `sp/t5.java`, `sp/k3.java`,
-  `sp/x4.java`. The design.md listing says 1.7"; the real values must be read from `0xC7`.
+  `sp/x4.java`. **The E87 reports screen 360×360 and picture 368×368 (§8.3)**, so uploads are 368×368
+and the panel shows 360×360 of them (inferred: the firmware crops 4 px per side).
 - **Shape:** the advertisement has a shape tag (square/circle), but **cropping is always
   rectangular** (`CropImageView.c.RECTANGLE` in `sp/t5`). No round mask is applied.
 - **Image** (`sp/t5.java`): scaled to picW×picH. The fallback path pads with white up to a
@@ -351,18 +354,147 @@ The app embeds third-party API credentials (iFlytek in `rn/d.java`; others in
 `com/artillery/ctc/l.java`, `ctc/i.java`, `fo/b.java`). They were deliberately not copied here, and our app must
 not use them.
 
-## 8. HCI snoop capture (step 4): pending
+## 8. HCI snoop capture, 2026-11-30
 
-Not done yet. `adb shell setprop persist.bluetooth.btsnooplogmode` is refused without
-root, so the owner must enable it in Developer options (Enable Bluetooth HCI snoop log →
-Enabled), toggle Bluetooth, then in ZRun connect, upload one image and one short video,
-change volume, press both buttons, and tap the screen. Then run
-`adb bugreport apk/bugreport-<date>.zip` and extract `FS/data/misc/bluetooth/logs/btsnoop_hci.log`.
-What to look for:
-- `9E`-prefixed writes to FD02 (`0xC6`, `0xDC 0C`) and the `0xC7` reply, which gives the real picW/picH/memory;
-- RCSP `FE DC BA … 1B/1D/20/1C … EF` on AE01/AE02;
-- whatever FD01 frames the button presses produce;
-- whether the volume change shows up as AVRCP only.
+**Source:** `apk/bugreport-2026-11-30.zip`, which contains
+`FS/data/misc/bluetooth/logs/btsnoop_hci.log` (1 MB, 13:45–14:56 UTC; the phone is on
+UTC−5). Extracted and decoded files are in `apk/snoop-2026-11-30/` (git-ignored):
+- `att.tsv`: every ATT write and notification, one per line, with the QX command or RCSP
+  opcode decoded;
+- `classic.txt`: connections, L2CAP channels, HFP and AVRCP traffic.
+
+The decoder scripts are throwaway and were not kept in the repo. The log also holds the
+phone's own number (HFP `+CNUM`); it is deliberately not copied here.
+
+The owner's steps were: connect in ZRun, upload one image, upload one short video,
+change volume, press both buttons, tap the screen.
+
+### 8.1 Links and handles
+
+The badge uses **one address, `36:83:00:00:10:d3`**, for both BLE and classic.
+
+| Link | Handle | What it carries |
+|---|---|---|
+| LE | `c040` | GATT. QX writes go to ATT handle **0x000C** (FD02, Write Command). QX replies come on **0x000E** (FD01, Indication) and acks on **0x0011** (FD03, Indication). RCSP writes go to **0x0006** (AE01, Write Command) and replies come on **0x0008** (AE02, Notification) |
+| BR/EDR | `c00b`, later `c00d` | A2DP (AVDTP), AVRCP (AVCTP) and **HFP over RFCOMM** (`AT+BRSF=671`, `AT+BAC=1,2`, so mSBC wideband speech is supported; `AT+VGS=15`, `AT+VGM=15`). The badge drops and re-opens this link several times during setup (reason `0x13`) |
+
+The ATT handle numbers are this firmware's. Our app should discover services by UUID
+rather than hard-code handles.
+
+### 8.2 Connect sequence (13:45:45, repeated at 13:49:33 and 13:55:48)
+
+All steps below were confirmed in the log.
+1. Enable CCCDs, then RCSP GetTargetInfo `FE DC BA C0 03 00 06 55 FF FF FF FF 00 EF`.
+2. **RCSP auth, exactly as in §3.2:**
+   - phone sends `FE DC BA C0 06 00 02 00 01 EF`, then a 17-byte challenge starting `00`;
+   - badge replies 17 bytes starting `01`;
+   - phone sends `02 70 61 73 73`;
+   - badge sends a 17-byte challenge starting `00`; phone replies 17 bytes starting `01`;
+   - badge sends `02 pass`.
+   - The whole exchange takes about 340 ms. The challenges are random each time.
+3. QX bind `9E A7 0A 60 0D 00 | 00 06 36 6C B8 BB 00 00 | 06 36 6C B8 BB 00 00`.
+   The reply `0x61` decodes as follows (field split inferred from `bindResponseParse`):
+   - state `00`
+   - pact `"2.9"`
+   - firmware `"11.1.0.4"`
+   - function bytes `57 06 00 88 10 c1 05 81 00 20 80 …`
+   - UI `"1.0.0"`
+4. RCSP TargetInfo response; the LTV IDs come from `AttrAndFunCode`:
+
+| Attribute | Value |
+|---|---|
+| protocol version | `0x20` |
+| EDR address | `36:83:00:00:10:d3`, profile `0x0E`, status 1 |
+| firmware info | `00 01` |
+| **sdkType** | **`0x0D` = 13 = `JL707N_WATCH`** (`JLChipFlag`) |
+| uboot version | `"10"` |
+| VID / PID | `0x0002` / `0x008B` |
+| auth key | 16 ASCII characters (value withheld) |
+| **project code** | **`"jl_sdk_ac697_publish"`** |
+| protocol MTU | send `0x0110` (272), receive `0x021C` (540) |
+| BLE info | not BLE-only, BLE address = EDR address |
+
+5. The rest of the setup:
+   - RCSP `0xD9` (device config) and `0x07` (system info);
+   - QX time `0x02 {EA 07 0B 1E 08 2D 30}` = 2026-11-30 08:45:48 local; RCSP `0x08` sets the time too;
+   - language `0x16 {01}`;
+   - AI config `0x8E`:
+     - sub 0 = `00 01 00 01 01 01 01 01 00 00 00`
+     - sub 1 = `01 00 02 80 3E 28 00 04 00 A0 00`, where `3E80` is **16000 Hz** and `0028` is a **40-byte frame**, matching §7;
+   - data request `0x29 {BF}`;
+   - picture size `0xDA`: the `0xDB` reply is all zeros except a preview size of 368 × 368 (big-endian `0170 0170`).
+6. RCSP file browse (`0x0C`/`0x0D`): the root holds folder **`BAG`**, and `BAG` already
+   holds a `v_1796045012823…` file. This confirms the `BAG` folder (§4.1).
+
+### 8.3 Values the badge reported
+
+- **`0xC7` sub 1: `01 | 6801 6801 | 7001 7001 | D0010000`.**
+  - screen **360 × 360**
+  - picture **368 × 368**
+  - free memory **464 KB**; 444 KB after the image upload, which is consistent with the 19 KB file
+- `0xC7` sub 0x20: `20 01 00 01 00`. configFlag 1 with deviceSeries 0, so there is no
+  custom transcode config and the app's defaults apply (12 fps, q 7, JPEG quality 82).
+- Battery `0x27`: `00 4B` = 75 %; later `00 49` = 73 %.
+- QX `0x21`, `0x22` and `0x24` frames sent by the badge after `0x29` carry the date
+  (`1A 0B 1E` = 26-11-30) followed by zeros. These are health/sport sync replies with no
+  data (inferred). The phone acks them with `0xFF {22,00}` and `0xFF {24,00}`.
+- The app re-sends `0xC6 {01}` and `0xC6 {20 01}` every few seconds while its badge
+  screen is open.
+
+### 8.4 Image upload (13:53:01) and video upload (13:56:37)
+
+Both follow §4.1 exactly:
+
+```
+QX   tx 9E 63 7A DC 01 00 0C                    set file type BADGE
+QX   rx 9E .. .. FF 02 00 DC 00                 ack
+RCSP tx FE DC BA C0 21 00 02 61 00 EF           NotifyPrepareEnv  -> rx status 00
+RCSP tx FE DC BA C0 27 00 07 62 00 00 00 00 02 01 EF   DevParamExtend -> rx 00 01
+RCSP tx FE DC BA C0 1B 00 14 63 | 00 00 4B F2 | 18 2B | "cbc855ac.tmp\0" EF
+          StartLargeFileTransfer: size BE32 = 19 442, CRC16, temp name
+RCSP rx FE DC BA 00 1B 00 04 00 63 01 EA EF     status 0, max data per packet = 0x01EA = 490
+RCSP rx FE DC BA 80 1D 00 08 05 | 00 | 0F 50 | 00 00 01 EA EF
+          badge pulls: flag 0, length 0x0F50 = 3920, offset 490
+RCSP tx FE DC BA 80 01 01 EF 64 1D 00 | 9D FD | <490 data bytes> EF   ×8
+          DATA, xmOp 0x1D, packet index 0..7, CRC16, 490 bytes (= 3920 / 8)
+  … repeated with offsets 4410, 8330, … ; the LAST pull is offset 0, length 490,
+    i.e. the badge writes the file header (FF D8 FF E0 … / RIFF…AVI) last
+RCSP rx FE DC BA C0 20 00 01 0B EF             GetName
+RCSP tx FE DC BA 00 20 00 26 00 0B 5C 55 | "f_1796046780.jpg\0" (UTF-16LE) EF
+RCSP rx FE DC BA C0 1C 00 02 0C 00 EF          Stop (status 0) -> phone echoes response
+```
+
+- Data packets are sent as Write Commands with no ack. Flow control comes from the
+  badge's `0x1D` pull requests: 8 packets of 490 B per 3920-byte block.
+- The meaning of the 2 bytes after the packet index is inferred: a CRC16, as `TransferTask` computes one.
+- Every GetName reply has the same 2-byte prefix `5C 55` before the UTF-16LE name. Its
+  meaning is unidentified.
+- File names on the badge:
+  - image: **`f_1796046780.jpg`**
+  - video: **`danmaku_1796046996393.avi`**, so ZRun's "danmaku" (scrolling-text video,
+    `sp/b2.java`) path produced it, not `v_<ms>.avi`. The prefix makes no difference to
+    the transfer.
+- Timing: the image (19 442 B) took **~3 s** from `0xDC` to Stop. The video (99 666 B
+  MJPEG AVI with JUNK/odml chunks) took **~9 s**, about **11 KB/s** of payload.
+
+### 8.5 Volume, buttons and screen: nothing reached the phone
+
+- After the video transfer, the badge's BLE link carries **no traffic at all**
+  (last packet 13:56:48 UTC; no disconnect logged). The classic link was closed by the
+  badge at 13:56:12 (reason `0x13`) and did not come back before the log ended at 14:56.
+- So **during the volume change, both button presses and the screen tap, the badge sent no
+  QX event, no RCSP command, no AVRCP pass-through and no HFP AT command.** In this
+  state (ZRun on its badge screen, no AI mode active), the buttons and touch act locally on
+  the badge only.
+- ZRun has no volume control (§4.3), and with the classic link down the phone's volume keys
+  had nothing to act on. Whether the badge maps any button to an AVRCP or HFP key while
+  classic is connected (e.g. during playback) is still untested.
+- Caveat: the owner should confirm the volume and button steps happened after 08:57 local
+  (the end of the video upload). If they happened earlier, they too produced no frames:
+  the only badge traffic before then is setup and the two uploads.
+- The QX event commands from §6 (`0xE0`, `0x81`, `0x8C`, …) were not seen. They are
+  probably only sent when the badge is in the matching mode (AI chat, camera, recording),
+  and the user enters that mode from the badge menu (inferred).
 
 ## 9. Open questions and their impact on design.md
 
@@ -374,5 +506,11 @@ What to look for:
 2. **RCSP auth crypto** (`libjl_auth.so`) is needed for any RCSP file upload or mic audio. It is
    not analysed. JieLi's public SDK demos ship the same library, so the open SDK may be usable
    (inferred).
-3. Which button sends which event (snoop log).
-4. Real picW/picH and free memory (`0xC7`).
+3. ~~Which button sends which event~~. Answered in §8.5: in normal display mode, buttons
+   and touch send nothing to the phone. Still open: do they send events when the badge is
+   in AI-chat or record mode, or AVRCP/HFP keys while classic audio is connected?
+4. ~~Real picW/picH and free memory~~. Answered in §8.3: screen 360×360, picture 368×368,
+   464 KB free. 464 KB holds roughly 4–5 five-second clips at ZRun's settings
+   (about 100 KB each), which limits the "pre-uploaded clip set".
+5. Throughput is about 11 KB/s (§8.4). Re-uploading a 100 KB clip per avatar state takes
+   about 9 s, too slow for state changes. This strengthens option (c) in item 1.
