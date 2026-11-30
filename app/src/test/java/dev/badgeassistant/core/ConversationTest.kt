@@ -97,6 +97,24 @@ class ConversationTest {
             intro = intro,
         )
 
+    @Test fun choosingAPersonaWhileIdleShowsItRightAway() = runTest {
+        val c = conversation(ScriptedEars())
+        c.choosePersona(Persona.LEEROY); advanceUntilIdle()
+        assertEquals(Persona.LEEROY, c.persona.value)
+        assertEquals(listOf(Persona.LEEROY to AvatarState.IDLE), badge.shownLog)
+    }
+
+    @Test fun choosingAPersonaMidConversationIsIgnored() = runTest {
+        voice.gate = CompletableDeferred()
+        brain.scripts += ScriptedBrain.Script(listOf("Hi."))
+        val c = conversation(ScriptedEars(Heard.Text("hello"), Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        c.choosePersona(Persona.LEEROY); advanceUntilIdle()
+        assertEquals(Persona.LILI, c.persona.value)
+        voice.gate!!.complete(Unit); advanceUntilIdle()
+        assertEquals(Persona.LILI to AvatarState.IDLE, badge.shownLog.last())
+    }
+
     @Test fun badgeGetsTheQuestionAndEachSentenceBeforeItIsSpoken() = runTest {
         brain.scripts += ScriptedBrain.Script(listOf("Hello", " there. How", " are you?"))
         val c = conversation(ScriptedEars(Heard.Text("hi"), Heard.Nothing))

@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface {
                     if (showSettings) {
-                        SettingsScreen(graph.keys, graph.badgeMode) { showSettings = false }
+                        SettingsScreen(graph.keys, graph.badgeMode, graph.conversation.persona, graph.conversation::choosePersona) { showSettings = false }
                     } else {
                         FakeBadgeScreen(graph.badge, graph.intro.current, status, graph.realBadge.status) { showSettings = true }
                     }

@@ -46,6 +46,16 @@ class AssistantGraph private constructor(context: Context) {
     val intro = FakeBadgeIntroPlayer(context)
     val conversation = Conversation(badges, ears, brain, voice, keys, scope, log = L::i, intro = intro)
 
+    // Remember the persona (switched in Settings or by wake word) across app restarts.
+    private val personaPrefs = context.getSharedPreferences("persona", Context.MODE_PRIVATE)
+
+    init {
+        personaPrefs.getString("persona", null)
+            ?.let { saved -> Persona.entries.firstOrNull { it.name == saved } }
+            ?.let { conversation.choosePersona(it) }
+        scope.launch { conversation.persona.collect { personaPrefs.edit().putString("persona", it.name).apply() } }
+    }
+
     private var running: Job? = null
 
     /** Starts wake words and wiring. Called by the service once the mic permission is granted. */

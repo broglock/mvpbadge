@@ -39,6 +39,18 @@ class Conversation(
 
     fun ask(text: String, persona: Persona? = null) = start(persona, firstText = text)
 
+    /** Switches persona while idle (the badge shows the new idle face); ignored mid-conversation. */
+    @Synchronized
+    fun choosePersona(persona: Persona) {
+        if (session?.isActive == true) {
+            log("persona change ignored: busy")
+            return
+        }
+        _persona.value = persona
+        log("persona ${persona.displayName}")
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { badge.show(persona, AvatarState.IDLE) }
+    }
+
     fun cancel() {
         session?.cancel()
         voice.stop()

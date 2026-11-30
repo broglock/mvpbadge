@@ -21,14 +21,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.badgeassistant.core.Persona
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-fun SettingsScreen(store: ApiKeyStore, badgeMode: BadgeModeStore, onDone: () -> Unit) {
+fun SettingsScreen(
+    store: ApiKeyStore,
+    badgeMode: BadgeModeStore,
+    persona: StateFlow<Persona>,
+    onPersona: (Persona) -> Unit,
+    onDone: () -> Unit,
+) {
     var input by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(store.get() != null) }
     val mode by badgeMode.mode.collectAsState()
+    val current by persona.collectAsState()
 
     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Persona")
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Persona.entries.forEach { p ->
+                Row(
+                    Modifier.selectable(selected = current == p, onClick = { onPersona(p) }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = current == p, onClick = { onPersona(p) })
+                    Text(p.displayName)
+                }
+            }
+        }
+
         Text("Badge during conversations")
         BadgeMode.entries.forEach { option ->
             Row(
