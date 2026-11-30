@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
@@ -29,17 +30,22 @@ fun SettingsScreen(store: ApiKeyStore, badgeMode: BadgeModeStore, onDone: () -> 
 
     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Badge during conversations")
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Switch(
-                checked = mode == BadgeMode.AVATAR,
-                onCheckedChange = { badgeMode.set(if (it) BadgeMode.AVATAR else BadgeMode.BADGE_VOICE) },
-            )
-            Text(if (mode == BadgeMode.AVATAR) "Avatar mode" else "Badge voice mode")
+        BadgeMode.entries.forEach { option ->
+            Row(
+                Modifier.fillMaxWidth().selectable(selected = mode == option, onClick = { badgeMode.set(option) }),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = mode == option, onClick = { badgeMode.set(option) })
+                Column {
+                    Text(if (option == BadgeMode.AVATAR) "Avatar mode" else "Badge voice mode")
+                    Text(
+                        if (option == BadgeMode.AVATAR) "Your avatar stays on the badge. The phone listens and speaks (speaker or earbuds)."
+                        else "The badge listens and speaks itself, and shows its own chat screen while you talk.",
+                    )
+                }
+            }
         }
-        Text(
-            if (mode == BadgeMode.AVATAR) "The avatar stays on the badge. The phone listens and speaks (speaker or earbuds)."
-            else "The badge listens and speaks itself, and shows its chat screen while you talk.",
-        )
 
         Text("Claude API key")
         Text(if (hasKey) "Key saved" else "No key")
