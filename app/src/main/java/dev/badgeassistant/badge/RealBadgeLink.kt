@@ -61,6 +61,13 @@ class RealBadgeLink(
                 badge.ready.first { it }
                 shown = null
             }
+            if (badge.parked.value && wanted.value.second == AvatarState.IDLE) {
+                // The owner sent the badge to its own video; leave the screen alone until they press again.
+                L.i("badge: avatar parked")
+                combine(badge.parked, wanted) { p, w -> !p || w.second != AvatarState.IDLE }.first { it }
+                shown = null
+                continue
+            }
             if (badge.uploading.value) {
                 L.i("badge: avatar paused for an upload")
                 badge.uploading.first { !it }
@@ -100,7 +107,7 @@ class RealBadgeLink(
     /** Pushes a frame for scene [s], unless the conversation has moved on by the time the badge is free. */
     private suspend fun push(jpeg: ByteArray, s: Snapshot) {
         val stillWanted = {
-            !badge.uploading.value && snapshot().let { now -> avatarFor(now) && now.state == s.state && now.persona == s.persona }
+            !badge.uploading.value && !(badge.parked.value && wanted.value.second == AvatarState.IDLE) && snapshot().let { now -> avatarFor(now) && now.state == s.state && now.persona == s.persona }
         }
         if (badge.isChatOpen) badge.chatScreen(false, stillWanted = stillWanted)
         badge.showFrame(jpeg, stillWanted = stillWanted)
@@ -133,6 +140,7 @@ class RealBadgeLink(
     }
 
     override suspend fun show(persona: Persona, state: AvatarState) {
+        if (state != AvatarState.IDLE) badge.unpark("conversation")
         wanted.value = persona to state
     }
 

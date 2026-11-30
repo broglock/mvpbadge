@@ -66,6 +66,20 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     private val _uploading = MutableStateFlow(false)
     /** True while a wallpaper upload runs: nothing else may be sent to the badge meanwhile. */
     val uploading: StateFlow<Boolean> = _uploading
+    private val _parked = MutableStateFlow(false)
+    /**
+     * True after the owner pressed a side button to leave our avatar: the badge then plays its own
+     * video (wallpaper) and we leave its screen alone until the owner presses again.
+     */
+    val parked: StateFlow<Boolean> = _parked
+
+    fun unpark(why: String) {
+        if (_parked.value) { L.i("badge: unparked ($why)"); _parked.value = false }
+    }
+
+    private fun park(why: String) {
+        if (!_parked.value) { L.i("badge: parked on the badge video ($why)"); _parked.value = true }
+    }
 
     var info: BadgeInfo? = null
         private set
@@ -77,7 +91,8 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     private var connectionJobs: Job? = null
     private var qx: QxGatt? = null
     private val jl by lazy { JlLink(context, scope).also { it.addRecordListener(::onRecordState) } }
-    private var cameraOpen = false
+    @Volatile private var cameraOpen = false
+    @Volatile private var cameraOpenedAt = 0L
     @Volatile private var chatOpen = false
 
     private val _a2dp = MutableStateFlow(false)
@@ -221,10 +236,24 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
 
     private fun onQxFrame(f: QxFrame) {
         val first = f.payload.firstOrNull()?.toInt()?.and(0xFF)
+        // While parked we send nothing, so anything the badge starts itself is the owner's press.
+        if (_parked.value && f.cmd !in QUIET_CMDS) {
+            L.i("badge: event while parked: $f")
+            unpark("badge event ${"%02X".format(f.cmd)}")
+            return
+        }
         when (f.cmd) {
             Qx.CAMERA -> when (first) {
                 1, 3 -> { L.i("badge: shutter (tap)"); _events.tryEmit(BadgeEvent.Tap) }
-                Qx.CAMERA_CLOSE -> { cameraOpen = false; L.i("badge: left camera mode") }
+                Qx.CAMERA_CLOSE -> {
+                    // The badge echoes this right after we open camera mode, and when our chat
+                    // screen replaces it; later, with the avatar up, it means a side-button press.
+                    val pressed = cameraOpen && !chatOpen && !_uploading.value &&
+                        System.currentTimeMillis() - cameraOpenedAt > CAMERA_ECHO_MS
+                    cameraOpen = false
+                    L.i("badge: left camera mode${if (pressed) " (side button)" else ""}")
+                    if (pressed) park("side button on the avatar")
+                }
                 Qx.CAMERA_WANTS_PREVIEW -> {}
                 else -> L.i("badge: camera event ${f.payload.toHex()}")
             }
@@ -238,6 +267,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
                         chatOpen = false
                         if (wasOpen) {
                             L.i("badge: owner left the chat screen (side button), ending the conversation")
+                            park("side button ended the conversation")
                             _events.tryEmit(BadgeEvent.Tap)
                         } else {
                             L.i("badge: closed its chat screen")
@@ -333,6 +363,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         frameFile.parentFile?.mkdirs()
         frameFile.writeBytes(jpeg)
         for (attempt in 1..2) {
+            if (attempt > 1 && !stillWanted()) return@withLock false
             val q = qx
             if (!_ready.value || q == null) return@withLock false
             if (chatOpen && closeChat) setChatLocked(q, false)
@@ -340,6 +371,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
                 q.send(Qx.CAMERA, byteArrayOf(Qx.CAMERA_OPEN.toByte()))
                 q.send(Qx.FILE_STATE, byteArrayOf(1))
                 cameraOpen = true
+                cameraOpenedAt = System.currentTimeMillis()
                 // The badge ignores RCSP transfers while it is still switching into camera mode
                 // (NotifyPrepareEnv timed out when sent 0.4 s after opening, 2026-11-30).
                 delay(CAMERA_SETTLE_MS)
@@ -355,6 +387,9 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
 
     private companion object {
         const val UPLOAD_SETTLE_MS = 1_000L
+        const val CAMERA_ECHO_MS = 1_500L
+        // Replies to our own requests and periodic reports: not presses.
+        val QUIET_CMDS = setOf(Qx.RESPONSE, Qx.BADGE_INFO, Qx.BIND_REPLY, Qx.BATTERY)
         const val CAMERA_SETTLE_MS = 1_200L
         const val RECONNECT_FAST_MS = 300L
 
@@ -381,9 +416,10 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     /** Caller holds [ops]. */
     private suspend fun setChatLocked(q: QxGatt, open: Boolean, aiType: Int = AI_TYPE) {
         val cmd = if (open) Qx.CHAT_SCREEN_OPEN else Qx.CHAT_SCREEN_CLOSE
+        if (open) cameraOpen = false // the badge's "left camera mode" reply is not a press
         q.send(Qx.CHAT_OPST, byteArrayOf(cmd.toByte(), aiType.toByte()))
         chatOpen = open
-        if (open) { cameraOpen = false; delay(400) }
+        if (open) delay(400)
         L.i("badge: chat screen ${if (open) "open" else "closed"}")
     }
 
