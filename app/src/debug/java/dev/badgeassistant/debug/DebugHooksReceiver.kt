@@ -88,7 +88,7 @@ class DebugHooksReceiver : BroadcastReceiver() {
                         Wav.write(java.io.File(dir, "mic_${stamp}_raw.wav"), pcm)
                         val boosted = MicGain.boost(pcm)
                         Wav.write(java.io.File(dir, "mic_${stamp}_boosted.wav"), boosted)
-                        L.i("debug: mic ${pcm.size / 16} ms, gain %.1f dB, heard '%s'".format(MicGain.gainDb(pcm), graph.badgeAsr.recognize(boosted)))
+                        L.i("debug: mic ${pcm.size / 16} ms, gain %.1f dB, heard '%s'".format(MicGain.gainDb(pcm), graph.badgeAsr.recognize(pcm)))
                     }
                     "dev.badgeassistant.BADGE_ASR" -> {
                         val bytes = java.io.File(intent.getStringExtra("path").orEmpty()).readBytes()

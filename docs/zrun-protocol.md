@@ -801,3 +801,25 @@ Observations:
 Design consequence: while the assistant **listens and talks**, the badge shows its own chat screen
 (listening animation, question and answer text) and plays the voice. Our avatar frames (camera mode)
 are for idle and thinking only, unless camera mode and A2DP can coexist (not yet tested).
+
+## 14. Speech recognition for badge-mic audio (2026-11-30)
+
+The same 14 boosted badge recordings from §8.6, compared on the PC and then on the phone:
+
+| Recognizer | Speed | Examples ("tell me a joke", "testing") |
+|---|---|---|
+| Vosk small (`model-en-us`, previous) | ~0.5 s | "tell me a drink", "i'll be a joke", "testing" |
+| Vosk large `en-us-0.22-lgraph` (128 MB) | 4–20 s on PC | "toby a drink", "interesting", "justin one two three": **no better, rejected** |
+| Whisper tiny.en | ~0.7 s on PC | about as good as Vosk small |
+| **Whisper base.en** (q5_1, 60 MB) | **~1.2–1.6 s on the Pixel** | "Tell me a joke." ×2, "Testing.", "Testing 123" |
+| Whisper small.en | too heavy for the phone | slightly better again |
+
+- Whisper does as well on raw audio peak-normalised as on boosted audio. On the phone, raw
+  un-normalised audio was worse ("Test game."), so Whisper gets the `MicGain`-boosted audio.
+- **Whisper invents text for near-silence:** "Thank you.", "Thanks for watching!" (the latter with
+  no-speech probability 0.00). Guards in `WhisperText`: skip audio with < 200 ms of speech-level
+  frames (real utterances had ≥ 280 ms, the invented one 60–80 ms); drop known invented phrases;
+  drop results with no-speech probability > 0.6.
+- Build: whisper.cpp v1.9.6 fetched by CMake (`app/src/main/cpp`), NDK 30.0.16248370, arm64 only,
+  always `-O3`. Model `assets/whisper/ggml-base.en-q5_1.bin` from `tools/fetch-whisper-model.ps1`.
+  Vosk small stays for the wake words and as the fallback.

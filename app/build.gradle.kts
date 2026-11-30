@@ -16,7 +16,22 @@ android {
         versionCode = 1
         versionName = "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // The owner's Pixel only; keeps the APK smaller (Whisper, Vosk and JieLi native libraries).
+        ndk { abiFilters += "arm64-v8a" }
     }
+
+    // On-device Whisper for badge-mic audio (src/main/cpp, docs/zrun-protocol.md section 14).
+    ndkVersion = "30.0.16248370"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "4.1.2"
+        }
+    }
+
+    // whisper.cpp memory-maps / reads its model from a file: keep it uncompressed in the APK.
+    androidResources { noCompress += listOf("bin") }
 
     buildFeatures { compose = true }
 
