@@ -52,7 +52,19 @@ class AssistantGraph private constructor(context: Context) {
         if (running?.isActive == true) return
         running = scope.launch {
             launch { wake.detections.collect { trigger(it) } }
-            launch { badges.events.filterIsInstance<BadgeEvent.Tap>().collect { trigger() } }
+            // A tap starts a conversation, or ends the one in progress.
+            launch {
+                badges.events.filterIsInstance<BadgeEvent.Tap>().collect {
+                    if (conversation.state.value == AvatarState.IDLE) trigger()
+                    else { L.i("tap: ending the conversation"); conversation.cancel() }
+                }
+            }
+            // The badge's own talk control: start a turn; mid-conversation the current listen picks it up.
+            launch {
+                badges.events.filterIsInstance<BadgeEvent.Talk>().collect {
+                    if (conversation.state.value == AvatarState.IDLE) trigger()
+                }
+            }
             // After the wake-word recognizer has unpacked the shared Vosk model.
             launch { kotlinx.coroutines.delay(5_000); badgeAsr.warmUp() }
             launch {

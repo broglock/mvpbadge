@@ -65,6 +65,12 @@ class Conversation(
                 pending = null
                 timeout = followUpTimeoutMs
 
+                if (EndMatcher.matches(text)) {
+                    log("closing reply: $text")
+                    speak(p, GOODBYE)
+                    break
+                }
+
                 if (intro != null && IntroMatcher.matches(text)) {
                     setState(p, AvatarState.TALKING)
                     intro.play(p)
@@ -131,5 +137,10 @@ class Conversation(
         _state.value = s
         log("state $s (${p.displayName})")
         scope.launch(start = CoroutineStart.UNDISPATCHED) { badge.show(p, s) }
+    }
+
+    companion object {
+        /** Spoken when the owner closes the conversation ("thanks", "that's all", "stop"...). */
+        const val GOODBYE = "Okay, talk soon."
     }
 }

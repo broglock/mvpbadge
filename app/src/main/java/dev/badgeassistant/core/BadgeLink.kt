@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 sealed interface BadgeEvent {
     data object Tap : BadgeEvent
+    /** The badge's own talk control was pressed and the badge is already recording the owner. */
+    data object Talk : BadgeEvent
     data class Button(val index: Int) : BadgeEvent
 }
 

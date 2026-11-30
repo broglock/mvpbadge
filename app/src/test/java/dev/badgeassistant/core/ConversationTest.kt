@@ -106,6 +106,15 @@ class ConversationTest {
         assertEquals(listOf("Hello there.", "How are you?"), voice.spoken.map { it.second })
     }
 
+    @Test fun closingReplyEndsTheSessionWithAGoodbye() = runTest {
+        brain.scripts += ScriptedBrain.Script(listOf("Here is a joke."))
+        val c = conversation(ScriptedEars(Heard.Text("tell me a joke"), Heard.Text("that's all, thanks"), Heard.Text("never reached")))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(1, brain.calls.size)
+        assertEquals(listOf("Here is a joke.", Conversation.GOODBYE), voice.spoken.map { it.second })
+        assertEquals(AvatarState.IDLE, c.state.value)
+    }
+
     @Test fun badgeGetsErrorLinesToo() = runTest {
         val c = conversation(ScriptedEars(Heard.Text("hi"), Heard.Nothing), key = null)
         c.trigger(); advanceUntilIdle()

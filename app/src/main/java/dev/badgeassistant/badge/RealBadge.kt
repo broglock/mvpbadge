@@ -220,7 +220,11 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
                 else -> L.i("badge: camera event ${f.payload.toHex()}")
             }
             Qx.CHAT_EVENT -> {
-                if (first == 6) { chatOpen = false; L.i("badge: closed its chat screen") } else L.i("badge: chat event ${f.payload.toHex()}")
+                when (first) {
+                    6 -> { chatOpen = false; L.i("badge: closed its chat screen") }
+                    // 0xE0 {04} arrives by itself ~0.7 s after the badge's mic starts: not a press (2026-11-30).
+                    else -> L.i("badge: chat event ${f.payload.toHex()}")
+                }
             }
             Qx.BATTERY -> L.i("badge: battery ${QxParse.battery(f)}%")
             Qx.RESPONSE, Qx.BADGE_INFO, Qx.BIND_REPLY -> {}
@@ -320,6 +324,12 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
 
     private companion object {
         const val CAMERA_SETTLE_MS = 1_200L
+
+        /**
+         * Which AI the badge's chat screen claims to be; it shows the name as the title.
+         * 0 ChatGPT, 1 DeepSeek, 2 DouBao, 3 Qwen, 4 "AI Q&A", 5 "Spoken Language" (ZRun AiChatActivity).
+         */
+        const val AI_TYPE = 4
     }
 
     /**
@@ -327,7 +337,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
      * badge brings up its A2DP media-audio link (docs/zrun-protocol.md section 13.2). Opening it
      * leaves camera mode, so the next frame push re-opens camera mode.
      */
-    suspend fun chatScreen(open: Boolean, aiType: Int = 2) = ops.withLock {
+    suspend fun chatScreen(open: Boolean, aiType: Int = AI_TYPE) = ops.withLock {
         val q = qx ?: return@withLock
         if (open != chatOpen) setChatLocked(q, open, aiType)
     }
@@ -335,7 +345,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     val isChatOpen: Boolean get() = chatOpen
 
     /** Caller holds [ops]. */
-    private suspend fun setChatLocked(q: QxGatt, open: Boolean, aiType: Int = 2) {
+    private suspend fun setChatLocked(q: QxGatt, open: Boolean, aiType: Int = AI_TYPE) {
         val cmd = if (open) Qx.CHAT_SCREEN_OPEN else Qx.CHAT_SCREEN_CLOSE
         q.send(Qx.CHAT_OPST, byteArrayOf(cmd.toByte(), aiType.toByte()))
         chatOpen = open
@@ -364,7 +374,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
 
     // ---------- mic ----------
 
-    private class Session {
+    private class Session(val startedByBadge: Boolean = false) {
         val pcm = Channel<ShortArray>(Channel.UNLIMITED)
         val started = CompletableDeferred<Unit>()
         val ended = CompletableDeferred<Unit>()
@@ -376,21 +386,53 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         val sess = session
         when (s.state) {
             RecordState.RECORD_STATE_START -> {
-                if (sess == null) { L.i("badge: mic started by the badge (not requested)"); return }
-                sess.opus = runCatching { OpusManager() }.onFailure { L.w("badge: opus", it) }.getOrNull()?.also { m ->
-                    m.startDecodeStream(OpusOption().setHasHead(false).setSampleRate(16000).setChannel(1).setPacketSize(40),
-                        object : OnDecodeStreamCallback {
-                            override fun onDecodeStream(pcm: ByteArray) { sess.pcm.trySend(Wav.pcmFromBytes(pcm)) }
-                            override fun onStart() {}
-                            override fun onComplete(path: String?) {}
-                            override fun onError(code: Int, message: String?) { L.w("badge: opus error $code $message") }
-                        })
+                if (sess == null) {
+                    // The owner pressed the badge's own talk control: keep the recording as the next utterance.
+                    L.i("badge: mic started by the badge (talk control), adopting it")
+                    val adopted = Session(startedByBadge = true).also { session = it }
+                    startDecoder(adopted)
+                    adopted.started.complete(Unit)
+                    _events.tryEmit(BadgeEvent.Talk)
+                    return
                 }
+                startDecoder(sess)
                 sess.started.complete(Unit)
             }
-            RecordState.RECORD_STATE_WORKING -> s.voiceDataBlock?.let { sess?.opus?.writeAudioStream(it) }
-            RecordState.RECORD_STATE_IDLE -> sess?.ended?.complete(Unit)
+            RecordState.RECORD_STATE_WORKING -> s.voiceDataBlock?.let { session?.opus?.writeAudioStream(it) }
+            RecordState.RECORD_STATE_IDLE -> session?.ended?.complete(Unit)
         }
+    }
+
+    private fun startDecoder(sess: Session) {
+        sess.opus = runCatching { OpusManager() }.onFailure { L.w("badge: opus", it) }.getOrNull()?.also { m ->
+            m.startDecodeStream(OpusOption().setHasHead(false).setSampleRate(16000).setChannel(1).setPacketSize(40),
+                object : OnDecodeStreamCallback {
+                    override fun onDecodeStream(pcm: ByteArray) { sess.pcm.trySend(Wav.pcmFromBytes(pcm)) }
+                    override fun onStart() {}
+                    override fun onComplete(path: String?) {}
+                    override fun onError(code: Int, message: String?) { L.w("badge: opus error $code $message") }
+                })
+        }
+    }
+
+    private suspend fun stopStrayRecording() {
+        val q = qx ?: return
+        runCatching { q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), AI_TYPE.toByte())) }
+        val dev = jl.op.connectedDevice ?: return
+        if (jl.record.recordState.state != RecordState.RECORD_STATE_IDLE) {
+            runCatching { jl.record.stopRecord(dev, RecordState.REASON_STOP, null) }
+        }
+    }
+
+    /** A recording left running (cancelled turn, badge-started mic) blocks the next start. */
+    private suspend fun resetRecorderIfBusy(q: QxGatt, t: Byte) {
+        val state = jl.record.recordState.state
+        if (state == RecordState.RECORD_STATE_IDLE) return
+        L.w("badge: recorder busy (state $state), resetting")
+        runCatching { q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t)) }
+        jl.op.connectedDevice?.let { dev -> runCatching { jl.record.stopRecord(dev, RecordState.REASON_STOP, null) } }
+        withTimeoutOrNull(2_000) { while (jl.record.recordState.state != RecordState.RECORD_STATE_IDLE) delay(100) }
+        L.i("badge: recorder state after reset ${jl.record.recordState.state}")
     }
 
     /**
@@ -398,17 +440,33 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
      * camera mode), starts the mic, stops at end of speech. Returns raw PCM (empty if nobody
      * spoke), or null if the mic could not be started.
      */
-    suspend fun record(noSpeechTimeoutMs: Long, maxMs: Long = 20_000, aiType: Int = 2): ShortArray? = ops.withLock {
+    suspend fun record(noSpeechTimeoutMs: Long, maxMs: Long = 20_000, aiType: Int = AI_TYPE): ShortArray? = ops.withLock {
         val q = qx
         if (!_ready.value || q == null) return@withLock null
         val t = aiType.toByte()
-        val sess = Session().also { session = it }
+        val adopted = session?.takeIf { it.startedByBadge && !it.ended.isCompleted }
+        val sess = adopted ?: Session().also { session = it }
         try {
+            if (adopted != null) {
+                L.i("badge: using the recording the badge started")
+                chatOpen = true
+            } else {
             if (!chatOpen) setChatLocked(q, true, aiType)
+            resetRecorderIfBusy(q, t)
             q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_START.toByte(), t))
             if (withTimeoutOrNull(3_000) { sess.started.await() } == null) {
-                L.w("badge: mic did not start")
-                return@withLock null
+                // The badge may still be recording from an earlier, aborted turn: then it streams audio
+                // but sends no new "speech start". Stop it and start again once.
+                L.w("badge: mic did not start, stopping the badge mic and retrying")
+                q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t))
+                delay(1_000)
+                q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_START.toByte(), t))
+                if (withTimeoutOrNull(3_000) { sess.started.await() } == null) {
+                    L.w("badge: mic did not start after retry")
+                    q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t))
+                    return@withLock null
+                }
+            }
             }
             q.send(Qx.CHAT_OPST, byteArrayOf(1)) // badge UI: listening
             val eos = EndOfSpeech(noSpeechTimeoutMs, silenceMs = 1_000, maxMs = maxMs)
@@ -435,6 +493,12 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
             chunks.forEach { it.copyInto(out, pos); pos += it.size }
             out
         } finally {
+            // Cancelled mid-recording (e.g. a tap ended the conversation): still stop the badge mic.
+            if (sess.started.isCompleted && !sess.ended.isCompleted) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    runCatching { q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t)) }
+                }
+            }
             sess.opus?.let { runCatching { it.stopDecodeStream(); it.release() } }
             session = null
         }
