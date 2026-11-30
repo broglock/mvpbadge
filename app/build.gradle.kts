@@ -48,6 +48,11 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.jna) { artifact { type = "aar" } }
 
+    // JieLi public SDK (Apache-2.0), see app/libs/README.md, plus its runtime dependencies.
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+    implementation(libs.room.runtime)
+    implementation(libs.gson)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)

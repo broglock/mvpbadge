@@ -12,6 +12,13 @@
                 <action android:name="dev.badgeassistant.CANCEL" />
                 <action android:name="dev.badgeassistant.STATE" />
                 <action android:name="dev.badgeassistant.INTRO" />
+                <action android:name="dev.badgeassistant.BADGE_CONNECT" />
+                <action android:name="dev.badgeassistant.BADGE_INFO" />
+                <action android:name="dev.badgeassistant.BADGE_CAMERA" />
+                <action android:name="dev.badgeassistant.BADGE_FRAME" />
+                <action android:name="dev.badgeassistant.BADGE_FRAMES" />
+                <action android:name="dev.badgeassistant.BADGE_MIC" />
+                <action android:name="dev.badgeassistant.BADGE_DISCONNECT" />
             </intent-filter>
         </receiver>
     </application>

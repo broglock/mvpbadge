@@ -39,7 +39,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (micGranted()) startIfAllowed()
-        else askPermissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+        else askPermissions.launch(arrayOf(
+            Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS,
+            Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN,
+        ))
     }
 
     private fun micGranted() =
