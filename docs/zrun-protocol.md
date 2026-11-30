@@ -879,3 +879,30 @@ tops out at about 1–1.5 frames per second.
 
 App mapping: a `0xE0 {06}` the app did not cause (the chat screen was open on our side) ends the
 conversation. The badge also echoes `0xE0 {06}` after the app's own close, which is ignored.
+
+## 17. The badge's own video (wallpaper) (2026-11-30)
+
+- **What it is:** the badge plays the media in its `BAG` folder ("SD Card 1") whenever nothing
+  else is on screen: after a side press, after its chat screen closes, while "syncing".
+- **Listing and deleting:** done with JieLi's public `FileBrowseManager`:
+  - `loadMore` lists the root; `appenBrowse(BAG)` enters the folder;
+  - `deleteFile(sdcard, files, false, cb)` deletes;
+  - a second read inside `BAG` returns nothing, so always read again from the root.
+- **Uploading:** QX file type `0xDC {0C}` (BADGE), then an RCSP large-file transfer; an MJPEG AVI
+  at 368×368 plays in a loop. The app keeps one clip on the badge at a time (`BadgeVideos`).
+- **Transfer speed:** about 10 KB/s. A 372 KB clip takes about 50 s. The app's earlier fixed
+  30 s timeout cancelled anything over about 300 KB; the timeout now grows with file size.
+- **Free space:** the badge reported 992 KB with its `BAG` folder empty.
+- **A side press over the avatar (camera preview)** sends `0x81 {02}` ("left camera mode"),
+  more than 1.5 s after we opened camera mode, and the badge switches to its video. The link
+  stays up. The badge also sends `0x81 {02}` right after the app opens camera mode, and when
+  the app's chat screen replaces it; neither of those is a press.
+- **While the video plays:** neither a side press nor a screen tap sends anything over QX or
+  RCSP; a second side press blanks the screen. Opening camera mode (pushing a frame) wakes the
+  badge from that blank screen.
+- **App behaviour:**
+  - a side press over the avatar, or one that ends a conversation, *parks* the app, which then
+    sends nothing so the video stays on;
+  - "Show avatar on badge" in the app, or a wake word, unparks it;
+  - any event the badge starts by itself while parked would unpark it too, but none has been
+    seen.
