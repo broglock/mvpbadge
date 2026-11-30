@@ -601,3 +601,39 @@ ZRun**. Their meaning is inferred from timing: 04 = talk button pressed, 02 = re
    (about 100 KB each), which limits the "pre-uploaded clip set".
 5. Throughput is about 11 KB/s (§8.4). Re-uploading a 100 KB clip per avatar state takes
    about 9 s, too slow for state changes. This strengthens option (c) in item 1.
+
+## 10. Public JieLi SDK compatibility (static check, 2026-11-30)
+
+**Source:** github.com/Jieli-Tech/Android-JL_Health (**Apache-2.0**, updated 2026-11-25),
+folder `code/tool/WatchTestTool_V0.9.0_SDK_V1.14.0/app/libs/`. Downloaded to
+`apk/jieli-sdk/` (git-ignored). The same repo also holds the sample app
+`HealthAide_V1.1.0_SDK_V1.14.0`.
+
+| Library | Public SDK `.aar` | Same as ZRun's? |
+|---|---|---|
+| `libjl_auth.so` (RCSP device auth) | `jl_rcsp_V0.8.0_705` | **byte-identical** (SHA-256 `0b9ccabb9fad…`) |
+| `libjl_crc.so` | `jl_rcsp_V0.8.0_705` | identical |
+| `libjl_enc.so` | `jldecryption_v0.4` | identical |
+| `libjl_fatfs.so`, `libjl_pack_format.so` | `JL_Watch_V1.14.0_11307` | identical |
+| `libjl_opus.so`, `libjl_speex.so` | `jl_audio_decode_V2.1.0_20012` | identical |
+| `libjl_ota_auth.so` | `jl_bt_ota` (not downloaded; OTA is out of scope) | — |
+
+Java classes ZRun uses are all present in the public `.aar` files:
+- `jl_rcsp`: `RcspAuth`, `RcspOpImpl`, `ParseHelper`, `Command`;
+- `JL_Watch`: `RecordOpImpl`, `TransferTask`, `WatchOpImpl`;
+- `jl_bluetooth_connect`: `BluetoothConstant`.
+
+The `RcspAuth` class in the public SDK contains the same reset frame
+`FEDCBAC00600020001EF` and the same native methods (`getRandomAuthData`,
+`getEncryptedAuthData`, `setLinkKey`).
+
+**Conclusion (static):** the public SDK implements the same RCSP auth, file transfer and
+voice recording the badge accepted from ZRun in §8. Using it means our app does not
+copy anything from ZRun (design anti-goal), and the licence allows it.
+
+**Not covered by the public SDK:** the vendor QX protocol (`C2E6FD00`: bind, badge info,
+`0xDC` file type, `0x81` camera mode, `0xE3` mic start/stop, `0xE0`/`0xE1` events). This is
+a small framed protocol with an 8-bit sum (§3.1), which we write ourselves from this document.
+
+**Not yet tested live:** whether the badge needs the QX bind (`0x60`) before RCSP. Both
+orders were seen in the capture: RCSP auth before bind at 13:45, after it at 15:10.
