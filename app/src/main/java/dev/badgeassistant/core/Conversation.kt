@@ -75,8 +75,7 @@ class Conversation(
                 }
 
                 if (keys.get().isNullOrBlank()) {
-                    setState(p, AvatarState.TALKING)
-                    voice.speak(p, ErrorLines.NO_KEY)
+                    speak(p, ErrorLines.NO_KEY)
                     break
                 }
 
@@ -92,7 +91,7 @@ class Conversation(
     private suspend fun hear(p: Persona, timeoutMs: Long): String? {
         setState(p, AvatarState.LISTENING)
         return when (val heard = ears.listen(timeoutMs)) {
-            is Heard.Text -> heard.text.takeIf { it.isNotBlank() }
+            is Heard.Text -> heard.text.takeIf { it.isNotBlank() }?.also { badge.heard(it) }
             Heard.Nothing -> null
             is Heard.Failed -> {
                 log("ears failed: ${heard.reason}")
@@ -122,6 +121,7 @@ class Conversation(
 
     private suspend fun speak(p: Persona, sentence: String) {
         setState(p, AvatarState.TALKING)
+        badge.saying(sentence)
         voice.speak(p, sentence)
     }
 

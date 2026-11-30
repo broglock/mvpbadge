@@ -24,7 +24,9 @@ class AndroidVoice(context: Context) : Voice {
     }.apply {
         setAudioAttributes(
             AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                // USAGE_MEDIA, not USAGE_ASSISTANT: media is what the badge speaker played in tests
+                // (docs/zrun-protocol.md section 13.2), and it uses the normal media volume.
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build()
         )

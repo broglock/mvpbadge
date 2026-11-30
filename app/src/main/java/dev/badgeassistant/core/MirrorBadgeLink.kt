@@ -13,4 +13,14 @@ class MirrorBadgeLink(private val primary: BadgeLink, private val secondary: Bad
         primary.show(persona, state)
         secondary.show(persona, state)
     }
+
+    override suspend fun heard(text: String) {
+        primary.heard(text)
+        secondary.heard(text)
+    }
+
+    override suspend fun saying(sentence: String) {
+        primary.saying(sentence)
+        secondary.saying(sentence)
+    }
 }

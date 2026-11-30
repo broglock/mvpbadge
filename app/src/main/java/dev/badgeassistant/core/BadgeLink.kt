@@ -13,4 +13,10 @@ interface BadgeLink {
     val connected: StateFlow<Boolean>
     val events: Flow<BadgeEvent>
     suspend fun show(persona: Persona, state: AvatarState)
+
+    /** The owner's recognised words, for a badge that shows the conversation as text. */
+    suspend fun heard(text: String) {}
+
+    /** Called before each sentence is spoken; may wait briefly until the badge can play audio. */
+    suspend fun saying(sentence: String) {}
 }

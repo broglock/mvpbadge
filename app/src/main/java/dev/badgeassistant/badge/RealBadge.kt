@@ -75,6 +75,21 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     private var qx: QxGatt? = null
     private val jl by lazy { JlLink(context, scope).also { it.addRecordListener(::onRecordState) } }
     private var cameraOpen = false
+    @Volatile private var chatOpen = false
+
+    private val _a2dp = MutableStateFlow(false)
+    /** True while the badge's A2DP (media audio) link is connected; it only is while its chat screen is open. */
+    val a2dp: StateFlow<Boolean> = _a2dp
+    private val a2dpReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: android.content.Intent) {
+            val d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            if (d?.address != prefs.getString("mac", null)) return
+            val st = i.getIntExtra(android.bluetooth.BluetoothProfile.EXTRA_STATE, -1)
+            _a2dp.value = st == android.bluetooth.BluetoothProfile.STATE_CONNECTED
+            L.i("badge: A2DP state $st")
+        }
+    }
+    private var receiverRegistered = false
 
     fun start() {
         if (loop?.isActive == true) return
@@ -82,12 +97,17 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
             L.w("badge: Bluetooth permissions missing, real badge off")
             return
         }
+        if (!receiverRegistered) {
+            context.registerReceiver(a2dpReceiver, android.content.IntentFilter(android.bluetooth.BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED), Context.RECEIVER_EXPORTED)
+            receiverRegistered = true
+        }
         loop = scope.launch { connectLoop() }
     }
 
     fun stop() {
         loop?.cancel()
         loop = null
+        if (receiverRegistered) { runCatching { context.unregisterReceiver(a2dpReceiver) }; receiverRegistered = false }
         teardown()
         _status.value = Status.OFF
     }
@@ -130,6 +150,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         qx?.close()
         qx = null
         cameraOpen = false
+        chatOpen = false
         _ready.value = false
     }
 
@@ -197,6 +218,9 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
                 Qx.CAMERA_CLOSE -> { cameraOpen = false; L.i("badge: left camera mode") }
                 Qx.CAMERA_WANTS_PREVIEW -> {}
                 else -> L.i("badge: camera event ${f.payload.toHex()}")
+            }
+            Qx.CHAT_EVENT -> {
+                if (first == 6) { chatOpen = false; L.i("badge: closed its chat screen") } else L.i("badge: chat event ${f.payload.toHex()}")
             }
             Qx.BATTERY -> L.i("badge: battery ${QxParse.battery(f)}%")
             Qx.RESPONSE, Qx.BADGE_INFO, Qx.BIND_REPLY -> {}
@@ -276,6 +300,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         for (attempt in 1..2) {
             val q = qx
             if (!_ready.value || q == null) return@withLock false
+            if (chatOpen) setChatLocked(q, false)
             if (!cameraOpen) {
                 q.send(Qx.CAMERA, byteArrayOf(Qx.CAMERA_OPEN.toByte()))
                 q.send(Qx.FILE_STATE, byteArrayOf(1))
@@ -304,10 +329,29 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
      */
     suspend fun chatScreen(open: Boolean, aiType: Int = 2) = ops.withLock {
         val q = qx ?: return@withLock
+        if (open != chatOpen) setChatLocked(q, open, aiType)
+    }
+
+    val isChatOpen: Boolean get() = chatOpen
+
+    /** Caller holds [ops]. */
+    private suspend fun setChatLocked(q: QxGatt, open: Boolean, aiType: Int = 2) {
         val cmd = if (open) Qx.CHAT_SCREEN_OPEN else Qx.CHAT_SCREEN_CLOSE
         q.send(Qx.CHAT_OPST, byteArrayOf(cmd.toByte(), aiType.toByte()))
-        if (open) cameraOpen = false else _redraw.value++
+        chatOpen = open
+        if (open) { cameraOpen = false; delay(400) }
+        L.i("badge: chat screen ${if (open) "open" else "closed"}")
     }
+
+    /** Waits until the badge's A2DP is connected (it follows the chat screen by ~1-2.5 s). */
+    suspend fun awaitA2dp(timeoutMs: Long): Boolean = withTimeoutOrNull(timeoutMs) { _a2dp.first { it } } ?: false
+
+    /** Where Android sends audio of [usage] right now, for logs. */
+    fun route(usage: Int): String = runCatching {
+        (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager)
+            .getAudioDevicesForAttributes(android.media.AudioAttributes.Builder().setUsage(usage).build())
+            .joinToString { "${it.type}:${it.productName}" }
+    }.getOrDefault("?")
 
     /**
      * Drives the badge's chat screen like an AI conversation (docs/zrun-protocol.md section 8.6):
@@ -360,9 +404,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         val t = aiType.toByte()
         val sess = Session().also { session = it }
         try {
-            q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_SCREEN_OPEN.toByte(), t))
-            cameraOpen = false
-            delay(400)
+            if (!chatOpen) setChatLocked(q, true, aiType)
             q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_START.toByte(), t))
             if (withTimeoutOrNull(3_000) { sess.started.await() } == null) {
                 L.w("badge: mic did not start")
@@ -395,8 +437,6 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         } finally {
             sess.opus?.let { runCatching { it.stopDecodeStream(); it.release() } }
             session = null
-            runCatching { q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_SCREEN_CLOSE.toByte(), t)) }
-            _redraw.value++
         }
     }
 }

@@ -57,8 +57,13 @@ class RecordingVoice : Voice {
     override fun stop() { stopped++ }
 }
 
-class RecordingBadge : BadgeLink {
+class RecordingBadge(private val voice: RecordingVoice? = null) : BadgeLink {
     val shownLog = mutableListOf<Pair<Persona, AvatarState>>()
+    val heardLog = mutableListOf<String>()
+    /** Each sentence with how many sentences the voice had already spoken at that moment. */
+    val sayingLog = mutableListOf<Pair<String, Int>>()
+    override suspend fun heard(text: String) { heardLog += text }
+    override suspend fun saying(sentence: String) { sayingLog += sentence to (voice?.spoken?.size ?: -1) }
     override val connected: StateFlow<Boolean> = MutableStateFlow(true)
     override val events: Flow<BadgeEvent> = emptyFlow()
     override suspend fun show(persona: Persona, state: AvatarState) { shownLog += persona to state }
@@ -80,9 +85,9 @@ class RecordingIntroPlayer : IntroPlayer {
 }
 
 class ConversationTest {
-    private val badge = RecordingBadge()
     private val brain = ScriptedBrain()
     private val voice = RecordingVoice()
+    private val badge = RecordingBadge(voice)
     private val intro = RecordingIntroPlayer()
 
     private fun TestScope.conversation(ears: Ears, key: String? = "sk") =
@@ -91,6 +96,21 @@ class ConversationTest {
             CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()),
             intro = intro,
         )
+
+    @Test fun badgeGetsTheQuestionAndEachSentenceBeforeItIsSpoken() = runTest {
+        brain.scripts += ScriptedBrain.Script(listOf("Hello", " there. How", " are you?"))
+        val c = conversation(ScriptedEars(Heard.Text("hi"), Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf("hi"), badge.heardLog)
+        assertEquals(listOf("Hello there." to 0, "How are you?" to 1), badge.sayingLog)
+        assertEquals(listOf("Hello there.", "How are you?"), voice.spoken.map { it.second })
+    }
+
+    @Test fun badgeGetsErrorLinesToo() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("hi"), Heard.Nothing), key = null)
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf(ErrorLines.NO_KEY to 0), badge.sayingLog)
+    }
 
     @Test fun whoAreYou_playsIntroWithoutCallingBrain() = runTest {
         val c = conversation(ScriptedEars(Heard.Text("who are you?"), Heard.Nothing))
