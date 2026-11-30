@@ -297,14 +297,18 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
 
     // ---------- screen ----------
 
-    /** Shows a JPEG (at the badge's picture size) through camera-preview mode. */
-    suspend fun showFrame(jpeg: ByteArray): Boolean = ops.withLock {
+    /**
+     * Shows a JPEG (at the badge's picture size) through camera-preview mode. With
+     * [closeChat] false an open chat screen is not closed first (experiment: does the badge keep
+     * its A2DP speaker when camera mode replaces the chat screen?).
+     */
+    suspend fun showFrame(jpeg: ByteArray, closeChat: Boolean = true): Boolean = ops.withLock {
         frameFile.parentFile?.mkdirs()
         frameFile.writeBytes(jpeg)
         for (attempt in 1..2) {
             val q = qx
             if (!_ready.value || q == null) return@withLock false
-            if (chatOpen) setChatLocked(q, false)
+            if (chatOpen && closeChat) setChatLocked(q, false)
             if (!cameraOpen) {
                 q.send(Qx.CAMERA, byteArrayOf(Qx.CAMERA_OPEN.toByte()))
                 q.send(Qx.FILE_STATE, byteArrayOf(1))

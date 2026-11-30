@@ -823,3 +823,15 @@ The same 14 boosted badge recordings from §8.6, compared on the PC and then on 
 - Build: whisper.cpp v1.9.6 fetched by CMake (`app/src/main/cpp`), NDK 30.0.16248370, arm64 only,
   always `-O3`. Model `assets/whisper/ggml-base.en-q5_1.bin` from `tools/fetch-whisper-model.ps1`.
   Vosk small stays for the wake words and as the fallback.
+
+### 13.3 Avatar while the badge talks: camera mode kills the speaker (test #1, 2026-11-30)
+
+`BADGE_AVATARTALK`: chat screen opened, A2DP up after 3.0 s; then camera mode (`0x81 {00}`) without
+closing the chat screen. **The badge closed its chat screen itself (`0xE0 {06}`), A2DP dropped
+0.3 s later, then the ACL and, briefly, our BLE link.** After reconnecting, avatar frames displayed
+fine (17 of 18), but all speech went to the phone speaker. The badge's speaker is available
+**only while its own chat screen is showing**; camera-preview frames and badge audio cannot be combined.
+
+Remaining idea, not yet tested: the badge's "AI dial" mode (QX `0xE8` badge→phone; `0xE9` style,
+`0xEA` info, `0xEB` text, `0xEC`/`0xED` make; images sent as file type 5 `AI_IMAGE_PREVIEW`) shows a
+pushed picture. Whether that mode keeps A2DP is unknown, and it can only be entered from the badge menu.

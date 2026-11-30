@@ -18,6 +18,7 @@ import android.speech.tts.UtteranceProgressListener
 import dev.badgeassistant.android.L
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -117,6 +118,56 @@ class SpeakerTest(private val context: Context, private val mac: String) {
             badge.chatScreen(open = false)
             delay(8_000)
             log("chat: done (a2dp=$a2dpConnected)")
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
+    }
+
+    /**
+     * Test #1 (2026-11-30): avatar while the badge talks. Open the chat screen so the badge brings
+     * up A2DP, then switch to camera mode WITHOUT closing the chat screen, and speak through the
+     * badge while swapping TALKING / THINKING frames. Does A2DP survive camera mode?
+     */
+    suspend fun avatarTalkTest(badge: dev.badgeassistant.badge.RealBadge, frames: dev.badgeassistant.badge.AvatarFrames) {
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED); addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED); addAction(BluetoothA2dp.ACTION_PLAYING_STATE_CHANGED)
+        }
+        context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        try {
+            val w = badge.info?.pictureW ?: 368
+            val h = badge.info?.pictureH ?: 368
+            val talking = frames.jpeg(dev.badgeassistant.core.Persona.LILI, dev.badgeassistant.core.AvatarState.TALKING, w, h)
+            val thinking = frames.jpeg(dev.badgeassistant.core.Persona.LILI, dev.badgeassistant.core.AvatarState.THINKING, w, h)
+            a2dpConnected = profileState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED
+            log("avatar: opening the chat screen to bring up the badge speaker")
+            badge.chatScreen(true)
+            badge.chatStatus(5); badge.chatQuestion("Avatar test")
+            val up = withTimeoutOrNull(10_000) { while (!a2dpConnected) delay(100) } != null
+            log("avatar: A2DP connected=$up")
+            if (!up) return
+            delay(500)
+            log("avatar: switching to camera mode without closing the chat screen")
+            val shown = badge.showFrame(talking, closeChat = false)
+            log("avatar: first frame ok=$shown, A2DP=$a2dpConnected, route=${mediaRoute()}")
+            val tts = newTts(AudioAttributes.USAGE_MEDIA) ?: return
+            val frameLoop = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                var n = 0
+                while (true) {
+                    val ok = badge.showFrame(if (n++ % 2 == 0) thinking else talking, closeChat = false)
+                    log("avatar: frame $n ok=$ok A2DP=$a2dpConnected")
+                    delay(800)
+                }
+            }
+            repeat(6) { n ->
+                log("avatar: sentence ${n + 1} via ${mediaRoute()} (A2DP=$a2dpConnected)")
+                speak(tts, "Avatar test, number ${n + 1}. Is my face on the badge while you hear me?")
+            }
+            frameLoop.cancel()
+            tts.shutdown()
+            log("avatar: done speaking, A2DP=$a2dpConnected; closing the chat screen")
+            badge.chatScreen(false)
+            delay(5_000)
         } finally {
             context.unregisterReceiver(receiver)
         }
