@@ -16,3 +16,7 @@ apk/
 
 # Whisper model (fetched by tools/fetch-whisper-model.ps1)
 app/src/main/assets/whisper/
+
+# Python bytecode
+__pycache__/
+*.pyc
