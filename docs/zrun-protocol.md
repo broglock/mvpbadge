@@ -567,8 +567,8 @@ ZRun**. Their meaning is inferred from timing: 04 = talk button pressed, 02 = re
   - ~2 KB frames took **0.17–0.29 s** each, about **2–3 fps**, including the 0.3 s gap between pushes;
   - 17–21 KB frames took 0.75–1.6 s, about 24 KB/s.
 - Ended by phone `0x81 {02}` (close camera) at 15:19:08.
-- That the badge displays each frame live as a viewfinder is inferred from the feature;
-  **the owner should confirm what the badge screen showed.**
+- **Confirmed by the owner, 2026-11-30: the badge showed the phone camera picture live
+  while this ran.**
 
 **AVRCP/HFP:** no button events appear on the classic link in this capture either.
 
@@ -588,11 +588,14 @@ ZRun**. Their meaning is inferred from timing: 04 = talk button pressed, 02 = re
    with times noted, would settle it.
 6. **Camera preview path for the avatar (§8.6).** In camera mode the phone can push
    `photopreview.jpeg` (`0xDC {08}`) at about 2–3 fps for ~2 KB JPEGs, with no storage
-   used, because the file is overwritten each time. If the badge shows these frames
-   full-screen, this is the best "live avatar" path found so far: open camera mode, then
-   push small frames for idle/listening/thinking/talking. Needs owner confirmation of what the
-   badge displays, and a test of how the badge leaves camera mode when the user presses its
-   buttons.
+   used, because the file is overwritten each time. **The owner confirmed the badge shows
+   them live**, so this is the live-avatar path: open camera mode (`0x81 {00}`), then
+   push small JPEG frames for idle/listening/thinking/talking. Still to test:
+   - whether frames can be pushed without waiting for the badge's `0x81 {04}` request;
+   - whether the badge's own camera UI covers part of the frame;
+   - what the badge buttons do in camera mode: `0x81` 1/3 = shutter per §6, which could be
+     a usable "talk" trigger;
+   - whether camera mode and AI-chat mic recording (`0xE3 {11}`) can run at the same time.
 4. ~~Real picW/picH and free memory~~. Answered in §8.3: screen 360×360, picture 368×368,
    464 KB free. 464 KB holds roughly 4–5 five-second clips at ZRun's settings
    (about 100 KB each), which limits the "pre-uploaded clip set".
