@@ -22,6 +22,7 @@
                 <action android:name="dev.badgeassistant.BADGE_SPEAKERTEST" />
                 <action android:name="dev.badgeassistant.BADGE_CHATAUDIO" />
                 <action android:name="dev.badgeassistant.BADGE_AVATARTALK" />
+                <action android:name="dev.badgeassistant.BADGE_CHATIMAGE" />
             </intent-filter>
         </receiver>
     </application>

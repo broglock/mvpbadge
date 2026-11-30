@@ -50,6 +50,12 @@ class DebugHooksReceiver : BroadcastReceiver() {
     private fun badge(context: Context, intent: Intent) {
         val graph = AssistantGraph.get(context)
         val badge = graph.realBadge
+        if (intent.action == "dev.badgeassistant.BADGE_CHATIMAGE") {
+            // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_CHATIMAGE
+            val mac = context.getSharedPreferences("real_badge", Context.MODE_PRIVATE).getString("mac", null) ?: "36:83:00:00:10:D3"
+            graph.scope.launch { runCatching { SpeakerTest(context, mac).chatImageTest(graph.realBadge, graph.frames) }.onFailure { L.w("image test failed", it) } }
+            return
+        }
         if (intent.action == "dev.badgeassistant.BADGE_AVATARTALK") {
             // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_AVATARTALK
             val mac = context.getSharedPreferences("real_badge", Context.MODE_PRIVATE).getString("mac", null) ?: "36:83:00:00:10:D3"

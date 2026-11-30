@@ -65,6 +65,10 @@ class AvatarFrames(private val quality: Int = 70) {
         return bmp
     }
 
+    /** The same face as a PNG (the badge's AI-image feature sends PNGs). */
+    fun png(persona: Persona, state: AvatarState, w: Int = 368, h: Int = 368): ByteArray =
+        ByteArrayOutputStream().also { draw(persona, state, w, h).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+
     private fun encode(bmp: Bitmap): ByteArray = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 
     /** Ten numbered bands and an edge circle, for checking what part of a frame the badge shows. */

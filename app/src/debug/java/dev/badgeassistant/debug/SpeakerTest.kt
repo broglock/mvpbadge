@@ -173,6 +173,54 @@ class SpeakerTest(private val context: Context, private val mac: String) {
         }
     }
 
+    /**
+     * Can our face appear while the badge's chat screen (and so its speaker) stays up?
+     * A: AI image preview (file type 5, PNG, after AI-dial make status 3), as ZRun's AI image feature.
+     * B: plain image preview (file type 2, JPEG). The badge speaks between steps so the owner can
+     * hear whether its speaker is still connected.
+     */
+    suspend fun chatImageTest(badge: dev.badgeassistant.badge.RealBadge, frames: dev.badgeassistant.badge.AvatarFrames) {
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+        }
+        context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        try {
+            val w = badge.info?.pictureW ?: 368
+            val h = badge.info?.pictureH ?: 368
+            a2dpConnected = profileState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED
+            badge.chatScreen(true)
+            badge.chatStatus(5); badge.chatQuestion("Image test")
+            val up = withTimeoutOrNull(10_000) { while (!a2dpConnected) delay(100) } != null
+            log("image: A2DP connected=$up")
+            if (!up) return
+            val tts = newTts(AudioAttributes.USAGE_MEDIA) ?: return
+            badge.chatStatus(7); badge.chatAnswer("Step A")
+            speak(tts, "Step A. Sending my face as an A I image.")
+            val stamp = java.text.SimpleDateFormat("HHmmss_SSS", java.util.Locale.US).format(java.util.Date())
+            val a = badge.pushTyped(frames.png(dev.badgeassistant.core.Persona.LILI, dev.badgeassistant.core.AvatarState.TALKING, w, h),
+                "ai_$stamp.png", 5, preCommand = 0xED to byteArrayOf(3))
+            log("image: A (AI image, type 5) -> $a, A2DP=$a2dpConnected")
+            delay(1_500)
+            speak(tts, "Step A done. Can you see my face, and do you still hear me on the badge?")
+            log("image: after A speech, A2DP=$a2dpConnected route=${mediaRoute()}")
+            badge.chatStatus(7); badge.chatAnswer("Step B")
+            speak(tts, "Step B. Sending my face as a picture.")
+            val b = badge.pushTyped(frames.jpeg(dev.badgeassistant.core.Persona.LILI, dev.badgeassistant.core.AvatarState.THINKING, w, h),
+                "preview.jpg", 2)
+            log("image: B (image preview, type 2) -> $b, A2DP=$a2dpConnected")
+            delay(1_500)
+            speak(tts, "Step B done. Can you see my face now, and do you still hear me on the badge?")
+            log("image: after B speech, A2DP=$a2dpConnected route=${mediaRoute()}")
+            tts.shutdown()
+            delay(4_000)
+            badge.chatScreen(false)
+            log("image: done")
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
+    }
+
     private suspend fun hfpTest() {
         val sco = audio.availableCommunicationDevices.firstOrNull {
             it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && it.address.equals(mac, ignoreCase = true)

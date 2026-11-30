@@ -368,6 +368,20 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     }.getOrDefault("?")
 
     /**
+     * Experiment: pushes [data] as file [name] with QX file type [fileType] (0xDC) without
+     * changing the badge's screen mode. Returns (ack status, transfer ok).
+     */
+    suspend fun pushTyped(data: ByteArray, name: String, fileType: Int, preCommand: Pair<Int, ByteArray>? = null): Pair<Int?, Boolean> = ops.withLock {
+        val q = qx ?: return@withLock null to false
+        val f = File(context.cacheDir, "badge/$name").apply { parentFile?.mkdirs(); writeBytes(data) }
+        preCommand?.let { (cmd, payload) -> q.send(cmd, payload) }
+        val ack = q.sendAndAck(Qx.FILE_TYPE, byteArrayOf(fileType.toByte()))
+        val ok = ack == 0 && jl.pushFile(f.absolutePath)
+        L.i("badge: pushed $name type $fileType ack=$ack ok=$ok")
+        ack to ok
+    }
+
+    /**
      * Drives the badge's chat screen like an AI conversation (docs/zrun-protocol.md section 8.6):
      * status 0xE3 {code} (1 listening, 2 recording done, 4 thinking, 5 question follows,
      * 7 answer follows), question text 0xE4, answer text 0xE5 (UTF-8).

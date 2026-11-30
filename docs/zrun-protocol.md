@@ -835,3 +835,15 @@ fine (17 of 18), but all speech went to the phone speaker. The badge's speaker i
 Remaining idea, not yet tested: the badge's "AI dial" mode (QX `0xE8` badge→phone; `0xE9` style,
 `0xEA` info, `0xEB` text, `0xEC`/`0xED` make; images sent as file type 5 `AI_IMAGE_PREVIEW`) shows a
 pushed picture. Whether that mode keeps A2DP is unknown, and it can only be entered from the badge menu.
+
+### 13.4 Pictures on the chat screen: any transfer drops the speaker (2026-11-30)
+
+`BADGE_CHATIMAGE` with the chat screen open and A2DP up:
+- **A:** QX `0xED {03}`, then `0xDC {05}` (AI image preview, acked), then RCSP transfer of `ai_<time>.png`.
+  Within ~0.3 s of the transfer starting the badge closed its chat screen (`0xE0 {06}`), A2DP and
+  the ACL dropped, and the transfer failed; our BLE link reset.
+- **B** (after reconnect): `0xDC {02}` + `preview.jpg` transferred OK, but with no chat screen and no A2DP.
+
+Conclusion: with this firmware, the badge speaker is only available while its chat screen shows and
+no file transfer is running. The avatar (any pushed picture) and badge audio are mutually exclusive.
+Changing that needs a firmware change by the maker (Shenzhen Zijun Technology).
