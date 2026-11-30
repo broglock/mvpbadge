@@ -82,6 +82,46 @@ class SpeakerTest(private val context: Context, private val mac: String) {
         }
     }
 
+    /** Opens the badge's chat screen, waits for the badge's own A2DP, speaks as media, closes it. */
+    suspend fun chatScreenTest(badge: dev.badgeassistant.badge.RealBadge) {
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED); addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED); addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothA2dp.ACTION_PLAYING_STATE_CHANGED)
+        }
+        context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        try {
+            a2dpConnected = profileState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED
+            log("chat: A2DP connected before=$a2dpConnected; opening the badge chat screen")
+            badge.chatScreen(open = true)
+            val up = withTimeoutOrNull(10_000) { while (!a2dpConnected) delay(100) } != null
+            log("chat: A2DP connected=$up")
+            if (up) {
+                delay(800)
+                val tts = newTts(AudioAttributes.USAGE_MEDIA)
+                if (tts != null) {
+                    badge.chatStatus(5)
+                    badge.chatQuestion("Speaker test")
+                    repeat(6) { n ->
+                        val text = "Badge speaker test, number ${n + 1}. Can you hear me on the badge?"
+                        badge.chatStatus(7)
+                        badge.chatAnswer(text)
+                        log("chat: sentence ${n + 1} goes to ${mediaRoute()} (a2dp=$a2dpConnected)")
+                        speak(tts, text)
+                    }
+                    tts.shutdown()
+                }
+            }
+            delay(1_000)
+            log("chat: closing the chat screen")
+            badge.chatScreen(open = false)
+            delay(8_000)
+            log("chat: done (a2dp=$a2dpConnected)")
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
+    }
+
     private suspend fun hfpTest() {
         val sco = audio.availableCommunicationDevices.firstOrNull {
             it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && it.address.equals(mac, ignoreCase = true)
@@ -122,6 +162,12 @@ class SpeakerTest(private val context: Context, private val mac: String) {
             adapter.closeProfileProxy(BluetoothProfile.A2DP, a2dp)
         }
     }
+
+    /** Where Android sends media audio right now. */
+    private fun mediaRoute(): String = runCatching {
+        audio.getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+            .joinToString { "${it.type}:${it.productName}" }
+    }.getOrDefault("?")
 
     private suspend fun profileState(profile: Int): Int {
         val proxy = CompletableDeferred<BluetoothProfile>()

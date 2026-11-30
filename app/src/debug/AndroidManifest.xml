@@ -20,6 +20,7 @@
                 <action android:name="dev.badgeassistant.BADGE_PAIR" />
                 <action android:name="dev.badgeassistant.BADGE_AUDIO" />
                 <action android:name="dev.badgeassistant.BADGE_SPEAKERTEST" />
+                <action android:name="dev.badgeassistant.BADGE_CHATAUDIO" />
             </intent-filter>
         </receiver>
     </application>

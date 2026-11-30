@@ -297,6 +297,27 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         const val CAMERA_SETTLE_MS = 1_200L
     }
 
+    /**
+     * Opens or closes the badge's own AI chat screen (0xE3 0x0F / 0x10). While it is open the
+     * badge brings up its A2DP media-audio link (docs/zrun-protocol.md section 13.2). Opening it
+     * leaves camera mode, so the next frame push re-opens camera mode.
+     */
+    suspend fun chatScreen(open: Boolean, aiType: Int = 2) = ops.withLock {
+        val q = qx ?: return@withLock
+        val cmd = if (open) Qx.CHAT_SCREEN_OPEN else Qx.CHAT_SCREEN_CLOSE
+        q.send(Qx.CHAT_OPST, byteArrayOf(cmd.toByte(), aiType.toByte()))
+        if (open) cameraOpen = false else _redraw.value++
+    }
+
+    /**
+     * Drives the badge's chat screen like an AI conversation (docs/zrun-protocol.md section 8.6):
+     * status 0xE3 {code} (1 listening, 2 recording done, 4 thinking, 5 question follows,
+     * 7 answer follows), question text 0xE4, answer text 0xE5 (UTF-8).
+     */
+    suspend fun chatStatus(code: Int) { qx?.send(Qx.CHAT_OPST, byteArrayOf(code.toByte())) }
+    suspend fun chatQuestion(text: String) { qx?.send(Qx.CHAT_QUESTION, text.toByteArray(Charsets.UTF_8), ackWanted = false) }
+    suspend fun chatAnswer(text: String) { qx?.send(Qx.CHAT_ANSWER, text.toByteArray(Charsets.UTF_8), ackWanted = false) }
+
     // ---------- mic ----------
 
     private class Session {

@@ -774,3 +774,30 @@ around sentence 6 (about 25 s into the test). The A2DP connect from the phone ti
 Not yet known (the log ring buffer overflowed; now enlarged with `adb logcat -G 16M`): whether
 the press is needed every time (wake the badge? accept the "call"?), how long SCO stays up while
 speaking, and whether the badge drops HFP when SCO audio stops.
+
+### 13.2 Badge speaker works: A2DP while the badge's chat screen is open (2026-11-30, ~15:40 local)
+
+**Recipe (verified; the owner heard six sentences clearly from the badge):**
+1. QX `0xE3 {0x0F, aiType}` opens the badge's AI chat screen (leaves camera mode).
+2. Within ~1–2.5 s **the badge itself** connects classic: ACL, then HFP, then **A2DP**, which reaches
+   CONNECTED and stays up. No phone-side connect call is needed.
+3. Keep the chat screen busy as ZRun does, or the badge closes it after ~8 s (`0xE0 {06 02}`)
+   and drops all classic profiles: `0xE3 {05}` + `0xE4 <question UTF-8>`, then for each spoken
+   sentence `0xE3 {07}` + `0xE5 <answer UTF-8>`.
+4. Play speech as normal media (`USAGE_MEDIA`). Android routes it to the badge (output device type 8,
+   A2DP "E01"); A2DP playing state = PLAYING.
+5. `0xE3 {0x10, aiType}` closes the chat screen. Within ~1 s the badge drops A2DP, HFP and the ACL.
+
+Results: A2DP up 2.2 s after opening the screen and **stable for 30 s of speech**.
+
+Observations:
+- Hands-free/SCO is not the useful path: SCO audio opens and closes within 0.6 s.
+- Earlier A2DP failures (§13) happened when no chat screen was open: the badge's firmware ties
+  A2DP to its AI chat mode.
+- **Closing the chat screen, or the badge timing it out, also dropped our BLE link**
+  ("connection lost") in every run. The app reconnects in ~3 s, but the avatar is gone meanwhile.
+  To investigate: leave the chat screen open between turns, or find which step causes the BLE drop.
+
+Design consequence: while the assistant **listens and talks**, the badge shows its own chat screen
+(listening animation, question and answer text) and plays the voice. Our avatar frames (camera mode)
+are for idle and thinking only, unless camera mode and A2DP can coexist (not yet tested).
