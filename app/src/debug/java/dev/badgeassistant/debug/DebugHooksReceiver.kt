@@ -56,6 +56,7 @@ class DebugHooksReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     "dev.badgeassistant.BADGE_CONNECT" -> badge.start()
                     "dev.badgeassistant.BADGE_DISCONNECT" -> badge.stop()
+                    "dev.badgeassistant.BADGE_PAIR" -> L.i("debug: pair -> bond state ${badge.pairAudio()}")
                     "dev.badgeassistant.BADGE_FRAME" -> {
                         val state = intent.getStringExtra("state") ?: "IDLE"
                         val persona = if (intent.getStringExtra("persona")?.lowercase() == "leeroy") Persona.LEEROY else Persona.LILI

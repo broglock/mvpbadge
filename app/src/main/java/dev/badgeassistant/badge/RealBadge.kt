@@ -204,6 +204,42 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         }
     }
 
+    /**
+     * Pairs (bonds) the badge for classic Bluetooth audio, so Android connects its speaker (A2DP)
+     * and headset (HFP) profiles. The badge is not discoverable for classic Bluetooth, but pairing
+     * by its known address works; ZRun does the same. Returns the bond state after trying.
+     */
+    suspend fun pairAudio(timeoutMs: Long = 30_000): Int {
+        val mac = prefs.getString("mac", null) ?: return BluetoothDevice.BOND_NONE.also { L.w("badge: pair: address unknown, connect first") }
+        val dev = adapter().getRemoteDevice(mac)
+        L.i("badge: pair: bond state before ${dev.bondState}")
+        if (dev.bondState == BluetoothDevice.BOND_BONDED) return dev.bondState.also { discoverAudioServices(dev) }
+        val started = dev.createBond()
+        L.i("badge: pair: createBond=$started")
+        val end = System.currentTimeMillis() + timeoutMs
+        // BONDING starts within a moment of createBond and lasts until the user accepts or it fails.
+        delay(3_000)
+        while (dev.bondState == BluetoothDevice.BOND_BONDING && System.currentTimeMillis() < end) delay(250)
+        L.i("badge: pair: bond state after ${dev.bondState}")
+        if (dev.bondState == BluetoothDevice.BOND_BONDED) discoverAudioServices(dev)
+        return dev.bondState
+    }
+
+    /**
+     * A bond made over BLE leaves Android without the badge's classic services, so Settings says
+     * "No profiles" and cannot connect audio. A classic SDP query lists A2DP (110B) and HFP (111E).
+     */
+    private suspend fun discoverAudioServices(dev: BluetoothDevice) {
+        L.i("badge: sdp: uuids before ${dev.uuids?.joinToString { it.uuid.toString().substring(4, 8) }}")
+        L.i("badge: sdp: fetchUuidsWithSdp=${dev.fetchUuidsWithSdp()}")
+        repeat(40) {
+            delay(250)
+            val u = dev.uuids?.map { it.uuid.toString().substring(4, 8) }.orEmpty()
+            if ("110b" in u || "111e" in u) { L.i("badge: sdp: uuids $u"); return }
+        }
+        L.w("badge: sdp: no audio services found: ${dev.uuids?.joinToString { it.uuid.toString().substring(4, 8) }}")
+    }
+
     // ---------- screen ----------
 
     /** Shows a JPEG (at the badge's picture size) through camera-preview mode. */
