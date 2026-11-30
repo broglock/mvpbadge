@@ -81,6 +81,22 @@ class DebugHooksReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     "dev.badgeassistant.BADGE_CONNECT" -> badge.start()
                     "dev.badgeassistant.BADGE_DISCONNECT" -> badge.stop()
+                    // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_MEDIA --es action list
+                    // ... --es action replace --es path <jpg/avi on phone> --es name v_clip.avi
+                    "dev.badgeassistant.BADGE_MEDIA" -> when (intent.getStringExtra("action")) {
+                        "replace" -> {
+                            val file = java.io.File(intent.getStringExtra("path").orEmpty())
+                            val name = intent.getStringExtra("name") ?: file.name
+                            L.i("debug: replaced ${badge.replaceWallpaper(file.readBytes(), name)} with $name (${file.length()} B)")
+                        }
+                        else -> L.i("debug: badge media ${badge.mediaNames()}")
+                    }
+                    // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_WALLPAPER [--es persona leeroy]
+                    "dev.badgeassistant.BADGE_WALLPAPER" -> {
+                        val persona = if (intent.getStringExtra("persona")?.lowercase() == "leeroy") Persona.LEEROY else Persona.LILI
+                        val jpeg = graph.frames.frames(persona, AvatarState.IDLE).first()
+                        L.i("debug: wallpaper ${persona.displayName} ok=${badge.setWallpaper(jpeg, "f_avatar_${persona.name.lowercase()}.jpg")}")
+                    }
                     "dev.badgeassistant.BADGE_AUDIO" -> badge.connectAudioProfiles()
                     "dev.badgeassistant.BADGE_PAIR" -> L.i("debug: pair -> bond state ${badge.pairAudio()}")
                     "dev.badgeassistant.BADGE_FRAME" -> {

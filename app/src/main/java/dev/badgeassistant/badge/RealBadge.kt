@@ -393,6 +393,35 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
             .joinToString { "${it.type}:${it.productName}" }
     }.getOrDefault("?")
 
+    private val files = dev.badgeassistant.badge.jl.BadgeFiles()
+
+    /** Names of the files in the badge's own media folder (BAG), or null if unreadable. */
+    suspend fun mediaNames(): List<String>? = ops.withLock { if (_ready.value) files.listMedia()?.map { it.name } else null }
+
+    /**
+     * Replaces everything in the badge's media folder with [data] (a JPEG or MJPEG AVI) as its
+     * wallpaper: the badge plays it whenever nothing else is on screen. Returns the deleted names.
+     */
+    suspend fun replaceWallpaper(data: ByteArray, name: String): List<String>? {
+        val old = ops.withLock { if (_ready.value) files.listMedia() else null } ?: return null
+        L.i("badge: media folder has ${old.map { it.name }}")
+        val deleted = ops.withLock { files.delete(old) }
+        L.i("badge: deleted $deleted of ${old.size}")
+        return if (setWallpaper(data, name)) old.map { it.name } else null
+    }
+
+    /**
+     * Uploads [jpeg] as the badge's own wallpaper (file type BADGE, as ZRun's photo upload; stored
+     * under the badge's BAG folder). The badge falls back to its wallpaper whenever nothing else
+     * is on screen, e.g. right after its chat screen closes.
+     */
+    suspend fun setWallpaper(jpeg: ByteArray, name: String): Boolean {
+        val (ack, ok) = pushTyped(jpeg, name, Qx.FILE_BADGE)
+        L.i("badge: wallpaper $name ack=$ack ok=$ok")
+        _redraw.value++ // the upload may replace our camera-preview frame on screen
+        return ok
+    }
+
     /**
      * Experiment: pushes [data] as file [name] with QX file type [fileType] (0xDC) without
      * changing the badge's screen mode. Returns (ack status, transfer ok).
