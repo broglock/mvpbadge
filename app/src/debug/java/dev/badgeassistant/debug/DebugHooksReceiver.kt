@@ -50,6 +50,13 @@ class DebugHooksReceiver : BroadcastReceiver() {
     private fun badge(context: Context, intent: Intent) {
         val graph = AssistantGraph.get(context)
         val badge = graph.realBadge
+        if (intent.action == "dev.badgeassistant.BADGE_SPEAKERTEST") {
+            // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_SPEAKERTEST [--ei wait 120]
+            // Runs for minutes, so not inside goAsync (receivers are killed after ~1 min).
+            val mac = context.getSharedPreferences("real_badge", Context.MODE_PRIVATE).getString("mac", null) ?: "36:83:00:00:10:D3"
+            graph.scope.launch { runCatching { SpeakerTest(context, mac).run(intent.getIntExtra("wait", 120)) }.onFailure { L.w("speaker test failed", it) } }
+            return
+        }
         val pending = goAsync()
         graph.scope.launch {
             try {

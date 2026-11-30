@@ -761,3 +761,16 @@ Times below are UTC as in the snoop logs (phone local = UTC−5).
 Open questions: why the badge drops A2DP right after OPEN (firmware policy vs. the interleaved
 DISCOVER); what makes it drop the ACL after ~5–20 s; whether streaming audio, or an SCO audio
 connection, keeps the link up.
+
+### 13.1 First sound from the badge speaker (2026-11-30, ~15:20 local)
+
+`SpeakerTest` (debug, `BADGE_SPEAKERTEST`) routed TTS to the badge with
+`AudioManager.setCommunicationDevice(<badge SCO device>)`, `MODE_IN_COMMUNICATION` and
+`USAGE_VOICE_COMMUNICATION`. **The owner heard "Hands free test, number …" from the badge speaker**,
+but only after pressing the badge's on-screen button (it registered as a camera shutter / tap).
+The hands-free link had been up since a badge restart about 80 minutes earlier. It went down
+around sentence 6 (about 25 s into the test). The A2DP connect from the phone timed out again.
+
+Not yet known (the log ring buffer overflowed; now enlarged with `adb logcat -G 16M`): whether
+the press is needed every time (wake the badge? accept the "call"?), how long SCO stays up while
+speaking, and whether the badge drops HFP when SCO audio stops.
