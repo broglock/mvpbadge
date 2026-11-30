@@ -302,7 +302,13 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
      * [closeChat] false an open chat screen is not closed first (experiment: does the badge keep
      * its A2DP speaker when camera mode replaces the chat screen?).
      */
-    suspend fun showFrame(jpeg: ByteArray, closeChat: Boolean = true): Boolean = ops.withLock {
+    suspend fun showFrame(jpeg: ByteArray, closeChat: Boolean = true, stillWanted: () -> Boolean = { true }): Boolean = ops.withLock {
+        // A frame can wait here for a whole mic session; by then the conversation may have moved
+        // on, and sending it would close the badge's chat screen (and its speaker) mid-session.
+        if (!stillWanted()) {
+            L.i("badge: frame dropped, no longer wanted")
+            return@withLock false
+        }
         frameFile.parentFile?.mkdirs()
         frameFile.writeBytes(jpeg)
         for (attempt in 1..2) {
@@ -341,8 +347,9 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
      * badge brings up its A2DP media-audio link (docs/zrun-protocol.md section 13.2). Opening it
      * leaves camera mode, so the next frame push re-opens camera mode.
      */
-    suspend fun chatScreen(open: Boolean, aiType: Int = AI_TYPE) = ops.withLock {
+    suspend fun chatScreen(open: Boolean, aiType: Int = AI_TYPE, stillWanted: () -> Boolean = { true }) = ops.withLock {
         val q = qx ?: return@withLock
+        if (!stillWanted()) return@withLock
         if (open != chatOpen) setChatLocked(q, open, aiType)
     }
 

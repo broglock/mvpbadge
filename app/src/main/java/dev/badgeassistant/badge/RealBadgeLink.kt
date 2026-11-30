@@ -78,22 +78,24 @@ class RealBadgeLink(
             if (s.state == AvatarState.IDLE) {
                 // Resting face; blink (frame 1, then back to 0) every few seconds.
                 if (!sameScene) {
-                    push(list[0]); shown = s; lastBlink = System.currentTimeMillis()
+                    push(list[0], s); shown = s; lastBlink = System.currentTimeMillis()
                 } else if (list.size > 1 && System.currentTimeMillis() - lastBlink >= BLINK_EVERY_MS) {
-                    push(list[1]); push(list[0]); lastBlink = System.currentTimeMillis()
+                    push(list[1], s); push(list[0], s); lastBlink = System.currentTimeMillis()
                 }
                 val untilBlink = BLINK_EVERY_MS - (System.currentTimeMillis() - lastBlink)
                 waitForChange(s, untilBlink.coerceIn(50, BLINK_EVERY_MS))
             } else {
-                push(list[index % list.size]); index++; shown = s
+                push(list[index % list.size], s); index++; shown = s
                 if (list.size == 1) waitForChange(s, Long.MAX_VALUE)
             }
         }
     }
 
-    private suspend fun push(jpeg: ByteArray) {
-        if (badge.isChatOpen) badge.chatScreen(false)
-        badge.showFrame(jpeg)
+    /** Pushes a frame for scene [s], unless the conversation has moved on by the time the badge is free. */
+    private suspend fun push(jpeg: ByteArray, s: Snapshot) {
+        val stillWanted = { snapshot().let { now -> avatarFor(now) && now.state == s.state && now.persona == s.persona } }
+        if (badge.isChatOpen) badge.chatScreen(false, stillWanted = stillWanted)
+        badge.showFrame(jpeg, stillWanted = stillWanted)
     }
 
     private suspend fun waitForChange(s: Snapshot, timeoutMs: Long) {
@@ -146,7 +148,7 @@ class RealBadgeLink(
 
     private companion object {
         const val KEEP_ALIVE_MS = 4_000L
-        const val A2DP_WAIT_MS = 3_000L
+        const val A2DP_WAIT_MS = 4_500L
         const val BLINK_EVERY_MS = 5_000L
     }
 }
