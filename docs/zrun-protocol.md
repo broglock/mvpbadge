@@ -672,3 +672,30 @@ and `boosted/` (see below).
 - tell the owner to speak close to the badge;
 - worth testing: recording through the badge's HFP/SCO mic (`AudioManager.setCommunicationDevice`,
   standard Android, no RCSP needed), which may use a different gain chain.
+
+### 10.1 Live test with the public SDK (2026-11-30, 10:47 local)
+
+JieLi's **WatchTestTool** (built from the public repo, `FILTER_DEVICE=false` and `TEST_OTA_FUNC=false`
+in `util/WatchTestConstant.java`) connected to the badge over BLE `AE00`/`AE01`/`AE02`. Results,
+from the logcat of `com.jieli.watchtesttool`:
+- **`RcspAuth … auth ok`**: the public `libjl_auth.so` login succeeded, twice (10:47:01 and 10:47:13).
+- `GetTargetInfo` (`0x03`), `GetDevConfigure` (`0xD9`) and `SetSysInfo` time (`0x08`) were all answered.
+- TargetInfo: protocol 2.0, sdkType 13, **VID 1494 (0x05D6) / PID 139 (0x008B)**, uboot 3.1.3.0,
+  firmware version 0.0.0.1, MTU send 272 / receive 540, `supportPackageCrc16=true`,
+  `isSupportSmallFileTransfer=true`, `getFileByNameWithDev=true`, `supportExternalFlashTransfer=false`.
+- `0xD9` WatchConfiguration reports OTA, resource update, dial op/switch/browse, screen and
+  vibration settings, DND, contacts and BT-disconnect settings as supported; file browse and
+  music transfer as not supported.
+- Then **the tool disconnected by itself**: `WatchManager.onRcspInit` logs "设备不支持手表操作"
+  and calls `disconnectDevice` when `!isMandatoryUpgrade() && !isSupportExternalFlashTransfer()`
+  (`tool/watch/WatchManager.java` ~line 412). That is the test app's policy for JieLi dial
+  watches with external flash, not a refusal by the badge.
+- **No QX bind (`0x60`) was sent**, so RCSP auth and RCSP commands do not depend on the
+  vendor bind.
+- The badge's BLE advertising name was **"E01"** in this scan. Its manufacturer data is
+  `FF B3 6D 36 83 00 00 10 D3 57 06`: type `0xB3` badge, shape `0x6D` round, MAC, project
+  `0x0657`. It also advertises service `0xFD00` and appearance `0x00C0`.
+
+**Conclusion:** the public JieLi SDK can log in to and command the badge. Our app should use
+`jl_rcsp` + `jl_bluetooth_connect` + `JL_Watch` (`TransferTask`, `RecordOpImpl`) directly. It must
+not use WatchTestTool's external-flash watch path, and must add our own QX client for the vendor commands.
