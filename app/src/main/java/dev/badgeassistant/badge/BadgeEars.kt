@@ -4,6 +4,8 @@ import dev.badgeassistant.android.L
 import dev.badgeassistant.badge.audio.PcmRecognizer
 import dev.badgeassistant.core.Ears
 import dev.badgeassistant.core.Heard
+import dev.badgeassistant.settings.BadgeMode
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Listens through the badge mic when the badge is connected, otherwise through [fallback]
@@ -13,9 +15,11 @@ class BadgeEars(
     private val badge: RealBadge,
     private val fallback: Ears,
     private val recognizer: PcmRecognizer,
+    private val mode: StateFlow<BadgeMode>,
 ) : Ears {
     override suspend fun listen(timeoutMs: Long): Heard {
-        if (!badge.ready.value) return fallback.listen(timeoutMs)
+        // The badge mic only works on the badge's chat screen, which would hide the avatar.
+        if (!badge.ready.value || mode.value == BadgeMode.AVATAR) return fallback.listen(timeoutMs)
         val pcm = badge.record(noSpeechTimeoutMs = timeoutMs)
         if (pcm == null) {
             L.w("badge mic unavailable, using the phone mic")

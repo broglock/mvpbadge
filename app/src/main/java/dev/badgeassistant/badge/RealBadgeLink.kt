@@ -6,6 +6,7 @@ import dev.badgeassistant.core.AvatarState
 import dev.badgeassistant.core.BadgeEvent
 import dev.badgeassistant.core.BadgeLink
 import dev.badgeassistant.core.Persona
+import dev.badgeassistant.settings.BadgeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -22,8 +23,14 @@ import kotlinx.coroutines.launch
  *   session. That is what makes the badge connect its A2DP speaker, and it shows a status, the
  *   owner's question and each answer sentence as text. A keep-alive stops the badge from closing it.
  * [show] never waits; [saying] waits up to a few seconds for the badge's speaker link.
+ * In [BadgeMode.AVATAR] every state is an avatar frame and the phone does the talking.
  */
-class RealBadgeLink(private val badge: RealBadge, private val frames: AvatarFrames, private val scope: CoroutineScope) : BadgeLink {
+class RealBadgeLink(
+    private val badge: RealBadge,
+    private val frames: AvatarFrames,
+    private val scope: CoroutineScope,
+    private val mode: StateFlow<BadgeMode>,
+) : BadgeLink {
     override val connected: StateFlow<Boolean> = badge.ready
     override val events: Flow<BadgeEvent> = badge.events
 
@@ -32,7 +39,7 @@ class RealBadgeLink(private val badge: RealBadge, private val frames: AvatarFram
 
     init {
         scope.launch {
-            combine(wanted, badge.redraw, badge.ready) { w, _, ready -> w.takeIf { ready } }
+            combine(wanted, badge.redraw, badge.ready, mode) { w, _, ready, _ -> w.takeIf { ready } }
                 .conflate()
                 .collect { w -> if (w != null) apply(w.first, w.second) }
         }
@@ -40,7 +47,7 @@ class RealBadgeLink(private val badge: RealBadge, private val frames: AvatarFram
             while (true) {
                 delay(KEEP_ALIVE_MS)
                 val state = wanted.value.second
-                if (state == AvatarState.IDLE || !badge.ready.value) continue
+                if (state == AvatarState.IDLE || !badge.ready.value || mode.value == BadgeMode.AVATAR) continue
                 if (!badge.isChatOpen) {
                     L.i("badge: chat screen was closed mid-session, reopening")
                     badge.chatScreen(true)
@@ -51,7 +58,7 @@ class RealBadgeLink(private val badge: RealBadge, private val frames: AvatarFram
     }
 
     private suspend fun apply(persona: Persona, state: AvatarState) {
-        if (state == AvatarState.IDLE) {
+        if (mode.value == BadgeMode.AVATAR || state == AvatarState.IDLE) {
             badge.chatScreen(false)
             val info = badge.info
             badge.showFrame(frames.jpeg(persona, state, info?.pictureW ?: 368, info?.pictureH ?: 368))
@@ -73,13 +80,13 @@ class RealBadgeLink(private val badge: RealBadge, private val frames: AvatarFram
     }
 
     override suspend fun heard(text: String) {
-        if (!badge.ready.value) return
+        if (!badge.ready.value || mode.value == BadgeMode.AVATAR) return
         badge.chatStatus(5)
         badge.chatQuestion(text)
     }
 
     override suspend fun saying(sentence: String) {
-        if (!badge.ready.value) return
+        if (!badge.ready.value || mode.value == BadgeMode.AVATAR) return
         badge.chatStatus(7)
         badge.chatAnswer(sentence)
         if (!badge.a2dp.value) {

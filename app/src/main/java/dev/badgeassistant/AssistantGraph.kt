@@ -18,6 +18,7 @@ import dev.badgeassistant.core.Conversation
 import dev.badgeassistant.core.FakeBadgeLink
 import dev.badgeassistant.core.MirrorBadgeLink
 import dev.badgeassistant.core.Persona
+import dev.badgeassistant.settings.BadgeModeStore
 import dev.badgeassistant.settings.KeystoreApiKeyStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,11 +35,12 @@ class AssistantGraph private constructor(context: Context) {
     /** The real badge over Bluetooth (docs/zrun-protocol.md); connects in [start] when allowed. */
     val realBadge = RealBadge(context, scope)
     val frames = AvatarFrames()
-    private val badges = MirrorBadgeLink(badge, RealBadgeLink(realBadge, frames, scope))
+    val badgeMode = BadgeModeStore(context)
+    private val badges = MirrorBadgeLink(badge, RealBadgeLink(realBadge, frames, scope, badgeMode.mode))
     val keys = KeystoreApiKeyStore(context)
     val voice = AndroidVoice(context)
     val badgeAsr = PcmRecognizer(context)
-    private val ears = BadgeEars(realBadge, fallback = AndroidEars(context), recognizer = badgeAsr)
+    private val ears = BadgeEars(realBadge, fallback = AndroidEars(context), recognizer = badgeAsr, mode = badgeMode.mode)
     private val wake = VoskWakeWords(context)
     private val brain = ClaudeBrain(apiKey = { keys.get() })
     val intro = FakeBadgeIntroPlayer(context)

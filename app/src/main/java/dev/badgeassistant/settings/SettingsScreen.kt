@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,11 +22,25 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun SettingsScreen(store: ApiKeyStore, onDone: () -> Unit) {
+fun SettingsScreen(store: ApiKeyStore, badgeMode: BadgeModeStore, onDone: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(store.get() != null) }
+    val mode by badgeMode.mode.collectAsState()
 
     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Badge during conversations")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Switch(
+                checked = mode == BadgeMode.AVATAR,
+                onCheckedChange = { badgeMode.set(if (it) BadgeMode.AVATAR else BadgeMode.BADGE_VOICE) },
+            )
+            Text(if (mode == BadgeMode.AVATAR) "Avatar mode" else "Badge voice mode")
+        }
+        Text(
+            if (mode == BadgeMode.AVATAR) "The avatar stays on the badge. The phone listens and speaks (speaker or earbuds)."
+            else "The badge listens and speaks itself, and shows its chat screen while you talk.",
+        )
+
         Text("Claude API key")
         Text(if (hasKey) "Key saved" else "No key")
         OutlinedTextField(
