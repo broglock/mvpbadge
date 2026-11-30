@@ -699,3 +699,33 @@ from the logcat of `com.jieli.watchtesttool`:
 **Conclusion:** the public JieLi SDK can log in to and command the badge. Our app should use
 `jl_rcsp` + `jl_bluetooth_connect` + `JL_Watch` (`TransferTask`, `RecordOpImpl`) directly. It must
 not use WatchTestTool's external-flash watch path, and must add our own QX client for the vendor commands.
+
+## 12. Proof of concept on the real badge (2026-11-30, commit 7f7f3d7)
+
+Code: `app/src/main/java/dev/badgeassistant/badge/`. `qx/` holds the QX codec and GATT client,
+`jl/JlLink.kt` wraps the JieLi public SDK, `audio/MicGain.kt` boosts the mic and
+`BadgeProbe.kt` orchestrates. It is driven by debug broadcasts `dev.badgeassistant.BADGE_*`
+(see `DebugHooksReceiver`). Tests: `QxTest` (real captured frames) and `MicGainTest`.
+
+| Step | Result |
+|---|---|
+| Find and connect QX GATT (`C2E6FD00`) | OK in ~1.5 s, MTU 517, link interval 15 ms, latency 0 |
+| QX bind `0x60` (own random 6-byte id) | short reply `61 {02}`, then full reply `61 {00 …}` (fw "2.9"/"11.1.0.4") |
+| Badge info `0xC6 {01}` | 360×360 screen, 368×368 picture, 344 KB free |
+| JieLi BLE + auth + RCSP init (public SDK) | **OK**, ready ~0.7–1.1 s after QX |
+| Camera mode `0x81 {00}` + `0x87 {01}` | OK |
+| Frame push `0xDC {08}` + `TransferTask("photopreview.jpeg")` | **12/12 OK**. Ack ~50 ms; transfer 550–700 ms for 3–4.5 KB, 1.7 s for 19 KB. **About 1.3–1.5 fps**, with no need to wait for the badge's `0x81 {04}` request |
+| Owner check of displayed frames | **Frames show.** The badge's camera UI draws a **shutter-button circle over the bottom centre** (about the bottom 10–15%). Calibration bands 1–9 of 10 were readable in the centre column, band 10 mostly covered. Avatar art must keep faces and text in the top ~85% and the bottom centre clear |
+| Mic start `0xE3 {11, 2}` (after `{0F, 2}`) | **OK**: `0xE1 {01}` + RCSP speech start after 264 ms |
+| Mic stop `0xE3 {12, 2}` | OK: `0xE1 {00}` + RCSP speech stop |
+| OPUS decode on phone (`OpusManager`, no head, 16 kHz, mono, packet 40) | **OK**: 7.92 s recording, 126 720 samples |
+| Levels | raw mean −68.1 / peak −47.7 dBFS; after `MicGain` (+40.9 dB) mean −27.2 / peak −6.8 dBFS |
+| Vosk (`model-en-us`) on the recording | raw: "one two three testing testing one two three"; **boosted: "testing one two three testing testing one two three"** |
+
+**Known issues and next steps**
+- QX connect can fail right after the previous connection was dropped (e.g. app reinstall);
+  a retry 5 s later worked. The real `BadgeLink` needs automatic reconnect with backoff.
+- Frame rate is limited by RCSP transfer round trips, not bytes: 3 KB and 4.5 KB frames take similar
+  times. Ideas: smaller JPEGs (~2 KB like ZRun), pre-rendered frames, and checking whether
+  `TransferTask` can skip `0x27` DevParamExtend when CRC16 is not needed.
+- ZRun must be closed while our app is connected; the badge accepts one app at a time.
