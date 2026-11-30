@@ -637,3 +637,38 @@ a small framed protocol with an 8-bit sum (§3.1), which we write ourselves from
 
 **Not yet tested live:** whether the badge needs the QX bind (`0x60`) before RCSP. Both
 orders were seen in the capture: RCSP auth before bind at 13:45, after it at 15:10.
+
+## 11. Badge microphone level (from the second capture, 2026-11-30)
+
+**Problem:** the owner reported that none of ZRun's voice commands were picked up.
+
+**Measurement.** The 13 OPUS sessions in §8.6 were extracted from the capture, wrapped in Ogg and decoded with
+ffmpeg. They are in `apk/snoop-2026-11-30-b/audio/` (git-ignored): `rec_*.wav`, `all_original.wav`,
+and `boosted/` (see below).
+- The audio is valid Opus: TOC `0x4B` = SILK wideband, 20 ms, mono, 16 kHz, in 40-byte packets.
+- **The level is very low.** Mean −54 to −77 dBFS, peaks −27 to −53 dBFS. Normal speech for ASR is
+  about −20 to −30 dBFS mean, so this is **25–40 dB too quiet**.
+- The only session ZRun recognised ("joke", 15:13:59) was the loudest: −43 mean, −27 peak.
+- The noise floor is very low (about −85 dBFS per 20 ms window). Speech is 22–44 dB above it in
+  11 of 13 sessions, so the signal is clean, only quiet.
+- ZRun sends the audio to its cloud ASR without any gain, which explains the failures (inferred).
+
+**No device-side gain control exists.**
+- Neither protocol has a mic-gain or sensitivity command: grep of `com/qix/library`,
+  `jl_rcsp/constant`, the app code, `fo/` and `rn/` finds only `SYS_INFO_ATTR_SOUND_CARD_EQ_GAIN`
+  (sound-card EQ, not mic).
+- The HFP link already reports `AT+VGM=15` (maximum), and that applies to the HFP/SCO path, not to the RCSP OPUS stream.
+
+**Fix: gain on the phone, before ASR.** Test results, from the project's own Vosk model
+`app/src/main/assets/model-en-us`:
+- per-clip gain to bring the 95th-percentile frame RMS to −20 dBFS (capped at +45 dB), plus a
+  90 Hz high-pass and a limiter;
+- recognition went from mostly empty to "testing", "tell me a drink" (joke), "testing one two three",
+  "hello hello hello testing one two";
+- 2 of 13 clips stayed unusable (speech only 9–18 dB above the floor; probably spoken far from the badge).
+
+**For our app:**
+- decode OPUS, then high-pass and AGC (+25 to +45 dB, limiter), then ASR;
+- tell the owner to speak close to the badge;
+- worth testing: recording through the badge's HFP/SCO mic (`AudioManager.setCommunicationDevice`,
+  standard Android, no RCSP needed), which may use a different gain chain.
