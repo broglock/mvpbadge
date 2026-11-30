@@ -31,7 +31,7 @@ android {
     }
 
     // whisper.cpp memory-maps / reads its model from a file: keep it uncompressed in the APK.
-    androidResources { noCompress += listOf("bin") }
+    androidResources { noCompress += listOf("bin", "wav") }
 
     buildFeatures { compose = true }
 

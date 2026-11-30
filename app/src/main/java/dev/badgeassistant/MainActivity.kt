@@ -19,6 +19,7 @@ import dev.badgeassistant.ui.FakeBadgeScreen
 class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("")
     private var showSettings by mutableStateOf(false)
+    private var showSounds by mutableStateOf(false)
 
     private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         startIfAllowed()
@@ -30,11 +31,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface {
-                    if (showSettings) {
+                    if (showSounds) {
+                        dev.badgeassistant.sounds.SoundBoardScreen(graph.soundBoard) { showSounds = false }
+                    } else if (showSettings) {
                         SettingsScreen(graph.keys, graph.badgeMode, graph.conversation.persona, graph.conversation::choosePersona, graph.badgeVideos) { showSettings = false }
                     } else {
                         FakeBadgeScreen(graph.badge, graph.intro.current, status, graph.realBadge.status,
-                            graph.realBadge.parked, { graph.realBadge.unpark("app button") }) { showSettings = true }
+                            graph.realBadge.parked, { graph.realBadge.unpark("app button") }, { showSounds = true }) { showSettings = true }
                     }
                 }
             }

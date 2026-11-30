@@ -33,6 +33,7 @@ fun FakeBadgeScreen(
     realBadge: StateFlow<RealBadge.Status>,
     parked: StateFlow<Boolean>,
     onShowAvatar: () -> Unit,
+    onSoundBoard: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val isParked by parked.collectAsState()
@@ -69,6 +70,7 @@ fun FakeBadgeScreen(
             // presses on that screen, so the avatar comes back from here (or a wake word).
             Button(onClick = onShowAvatar) { Text("Show avatar on badge") }
         }
+        OutlinedButton(onClick = onSoundBoard) { Text("Sound board") }
         OutlinedButton(onClick = onSettings) { Text("Settings") }
     }
 }

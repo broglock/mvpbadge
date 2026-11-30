@@ -37,6 +37,7 @@ class AssistantGraph private constructor(context: Context) {
     val realBadge = RealBadge(context, scope)
     val frames = AvatarFrames(context.assets)
     val badgeVideos = BadgeVideos(context, realBadge, scope)
+    val soundBoard = dev.badgeassistant.sounds.SoundBoard(context, realBadge, scope)
     val badgeMode = BadgeModeStore(context)
     private val badges = MirrorBadgeLink(badge, RealBadgeLink(realBadge, frames, scope, badgeMode.mode))
     val keys = KeystoreApiKeyStore(context)

@@ -73,6 +73,24 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
      */
     val parked: StateFlow<Boolean> = _parked
 
+    private val _soundBoard = MutableStateFlow(false)
+    /** True while the sound board holds the badge's chat screen open for its speaker. */
+    val soundBoard: StateFlow<Boolean> = _soundBoard
+
+    /** Opens the badge's chat screen (its speaker only connects then) and pauses the avatar. */
+    suspend fun beginSoundBoard() {
+        _soundBoard.value = true
+        unpark("sound board")
+        chatScreen(true)
+    }
+
+    /** Closes the chat screen again; the badge drops the link, reconnects and the avatar returns. */
+    suspend fun endSoundBoard() {
+        if (!_soundBoard.value) return
+        chatScreen(false)
+        _soundBoard.value = false
+    }
+
     fun unpark(why: String) {
         if (_parked.value) { L.i("badge: unparked ($why)"); _parked.value = false }
     }
@@ -265,7 +283,10 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
                         // we did not ask for means the owner wants out: end the conversation.
                         val wasOpen = chatOpen
                         chatOpen = false
-                        if (wasOpen) {
+                        if (wasOpen && _soundBoard.value) {
+                            // Side button on the sound board's chat screen: not a conversation to end.
+                            L.i("badge: owner left the chat screen during the sound board")
+                        } else if (wasOpen) {
                             L.i("badge: owner left the chat screen (side button), ending the conversation")
                             park("side button ended the conversation")
                             _events.tryEmit(BadgeEvent.Tap)

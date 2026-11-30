@@ -68,9 +68,9 @@ class RealBadgeLink(
                 shown = null
                 continue
             }
-            if (badge.uploading.value) {
-                L.i("badge: avatar paused for an upload")
-                badge.uploading.first { !it }
+            if (badge.uploading.value || badge.soundBoard.value) {
+                L.i("badge: avatar paused (${if (badge.uploading.value) "upload" else "sound board"})")
+                combine(badge.uploading, badge.soundBoard) { u, sb -> !u && !sb }.first { it }
                 shown = null
                 continue
             }
@@ -107,7 +107,7 @@ class RealBadgeLink(
     /** Pushes a frame for scene [s], unless the conversation has moved on by the time the badge is free. */
     private suspend fun push(jpeg: ByteArray, s: Snapshot) {
         val stillWanted = {
-            !badge.uploading.value && !(badge.parked.value && wanted.value.second == AvatarState.IDLE) && snapshot().let { now -> avatarFor(now) && now.state == s.state && now.persona == s.persona }
+            !badge.uploading.value && !badge.soundBoard.value && !(badge.parked.value && wanted.value.second == AvatarState.IDLE) && snapshot().let { now -> avatarFor(now) && now.state == s.state && now.persona == s.persona }
         }
         if (badge.isChatOpen) badge.chatScreen(false, stillWanted = stillWanted)
         badge.showFrame(jpeg, stillWanted = stillWanted)
