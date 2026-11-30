@@ -150,14 +150,20 @@ class QxGatt(
 
     /** Send and wait for the first badge frame matching [reply]. */
     suspend fun request(cmd: Int, payload: ByteArray, timeoutMs: Long = 3_000, reply: (QxFrame) -> Boolean): QxFrame? {
-        val waiter = CompletableDeferred<QxFrame>()
+        val waiter = CompletableDeferred<QxFrame?>()
         return coroutineScope {
             val job = launch(start = CoroutineStart.UNDISPATCHED) {
                 waiter.complete(frames.first(reply))
             }
+            // Give up at once if the link drops, instead of waiting out the timeout.
+            val lost = launch(start = CoroutineStart.UNDISPATCHED) {
+                connected.first { !it }
+                waiter.complete(null)
+            }
             send(cmd, payload)
             val r = withTimeoutOrNull(timeoutMs) { waiter.await() }
             job.cancel()
+            lost.cancel()
             r
         }
     }

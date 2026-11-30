@@ -133,8 +133,14 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
             _ready.value = false
             teardown()
             _status.value = Status.SEARCHING
-            delay(backoff)
-            backoff = (backoff * 2).coerceAtMost(60_000L)
+            if (ok) {
+                // A working link just dropped (the badge does this whenever its chat screen
+                // closes): it is still in range, and it shows "syncing" until we are back.
+                delay(RECONNECT_FAST_MS)
+            } else {
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(60_000L)
+            }
         }
     }
 
@@ -334,6 +340,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
 
     private companion object {
         const val CAMERA_SETTLE_MS = 1_200L
+        const val RECONNECT_FAST_MS = 300L
 
         /**
          * Which AI the badge's chat screen claims to be; it shows the name as the title.
