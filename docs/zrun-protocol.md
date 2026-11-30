@@ -321,8 +321,10 @@ constants are in `com/qix/library/command/CommandCode`.
 **Mic audio, always started by the badge** (`com/jieli/jl_rcsp/impl/RecordOpImpl`,
 `com/jieli/watchtool/WatchRecordManager`): RCSP `0x04` RECEIVE_SPEECH_START
 `(type, freq, way)`, then `0x01` DATA with xmOp 4 (OPUS blocks), then `0x05` RECEIVE_SPEECH_STOP
-`(reason, playTTS, syncIat, syncNlp)`. **The phone never calls `startRecord` and the app
-has no `AudioRecord`.** Recording starts when the user triggers it on the badge.
+`(reason, playTTS, syncIat, syncNlp)`. The phone never calls RCSP `startRecord` and the
+app has no `AudioRecord`. **Correction from the capture (§8.6): the phone can start and
+stop the badge mic with QX `0xE3 {0x11, aiType}` / `{0x12, aiType}`.** The badge can also
+start a recording itself (button).
 
 For our design: the camera shutter (`0x81` 1/3) and AI-chat (`0xE0`) events are the
 usable "start a turn from the badge" signals, together with the speech-start/OPUS stream.
@@ -477,24 +479,98 @@ RCSP rx FE DC BA C0 1C 00 02 0C 00 EF          Stop (status 0) -> phone echoes r
 - Timing: the image (19 442 B) took **~3 s** from `0xDC` to Stop. The video (99 666 B
   MJPEG AVI with JUNK/odml chunks) took **~9 s**, about **11 KB/s** of payload.
 
-### 8.5 Volume, buttons and screen: nothing reached the phone
+### 8.5 First capture: idle badge sends nothing
 
-- After the video transfer, the badge's BLE link carries **no traffic at all**
-  (last packet 13:56:48 UTC; no disconnect logged). The classic link was closed by the
-  badge at 13:56:12 (reason `0x13`) and did not come back before the log ended at 14:56.
-- So **during the volume change, both button presses and the screen tap, the badge sent no
-  QX event, no RCSP command, no AVRCP pass-through and no HFP AT command.** In this
-  state (ZRun on its badge screen, no AI mode active), the buttons and touch act locally on
-  the badge only.
-- ZRun has no volume control (§4.3), and with the classic link down the phone's volume keys
-  had nothing to act on. Whether the badge maps any button to an AVRCP or HFP key while
-  classic is connected (e.g. during playback) is still untested.
-- Caveat: the owner should confirm the volume and button steps happened after 08:57 local
-  (the end of the video upload). If they happened earlier, they too produced no frames:
-  the only badge traffic before then is setup and the two uploads.
-- The QX event commands from §6 (`0xE0`, `0x81`, `0x8C`, …) were not seen. They are
-  probably only sent when the badge is in the matching mode (AI chat, camera, recording),
-  and the user enters that mode from the badge menu (inferred).
+- The owner did **not** press the buttons during the first capture (correction: an
+  earlier version of this section said they had).
+- After the video transfer the badge's BLE link was silent (last packet 13:56:48 UTC).
+  The badge closed the classic link at 13:56:12 (reason `0x13`). The idle badge sends no
+  periodic traffic.
+
+### 8.6 Second capture: AI chat, recordings, buttons, camera (15:10–15:21 UTC)
+
+**Source:** `apk/bugreport-2026-11-30-b.zip`. Decoded output is in `apk/snoop-2026-11-30-b/`
+(`att.tsv`, `classic.txt`). The same snoop log continues, so it also contains the first
+capture.
+
+**AI chat screen: phone → badge `0xE3 {cmd, aiType}`.** The source is
+`com/zijun/zrun/ui/device/aiChat/AiChatActivity`; aiType is `this.f37460i`, which was
+2, 0 or 1 in this log.
+
+| `0xE3` payload | Sent from | Meaning |
+|---|---|---|
+| `0F t` | screen setup (~line 1480) | chat screen opened |
+| `10 t` | `onDestroy` (~line 1510) | chat screen closed |
+| **`11 t`** | `J0()` (~line 1385), record button pressed | **start badge mic** |
+| **`12 t`** | `B0()` (~line 1302), record button released | **stop badge mic** |
+| `01` | `rn/d.java`, `fo/b.java` | listening |
+| `02` | `fo/b.java` | recording finished |
+| `05` | `rn/d.java` | question text follows |
+| `07` | `rn/d.java` | answer text follows |
+
+The wire confirms `11`/`12`. Each `0xE3 {11 t}` is followed within ~0.3 s by the badge
+sending `0xE1 {01}` and RCSP `0x04`. Each `0xE3 {12 t}` is followed by `0xE1 {00}` and
+RCSP `0x05`. **So the phone can start and stop the badge microphone.** This corrects §6,
+which said the phone never starts recording. ZRun does it through this QX command, not
+RCSP `startRecord`.
+
+Example exchange (15:11:51), "hold to talk" in the app:
+```
+tx QX   9E 2A 32 E3 02 00 11 02          start mic (aiType 2)
+rx QX   9E .. .. E1 01 00 01             voice stream start
+rx RCSP FE DC BA 80 04 00 04 05 02 10 00 EF    StartSpeech sn=05 params 02 10 00
+tx QX   E3 {01}                          "listening" to badge UI
+tx RCSP FE DC BA 00 04 00 02 00 05 EF    ack
+rx RCSP FE DC BA 80 01 00 A2 06 04 <160 bytes> EF   ×17   DATA xmOp 04 = OPUS
+tx QX   E3 {12 02}                       stop mic
+rx QX   E1 {00}                          voice stream end
+rx RCSP FE DC BA 80 05 00 02 17 00 EF    StopSpeech sn=17 reason 00
+tx RCSP FE DC BA 00 05 00 03 00 17 00 EF ack
+tx QX   E3 {02}                          recording finished
+rx QX   E0 {02}
+… later: tx E3 {05}, E4 "joke" (question, UTF-8), E5 <answer UTF-8>, E3 {07}
+```
+
+**OPUS stream.**
+- StartSpeech params are always `02 10 00` (inferred: type 2 = OPUS, 0x10 = 16 kHz, way 0).
+- Each DATA packet holds 160 bytes = 4 × 40-byte frames = 80 ms, so the stream is about 2 KB/s in real time.
+  The 31 s session at 15:15:09 delivered 385 packets (30.8 s of audio).
+- 14 sessions were seen, from 0 to 31 s long. Stop reason was `00` except one `01` at 15:16:27,
+  which the phone stopped with `E3 {11 00}` while the badge was already recording.
+
+**Badge-initiated recordings.** The sessions at 15:15:09, 15:16:05 and 15:19:15 start with
+`0xE1 {01}` + RCSP `0x04` and no `0xE3 {11}` before them. These are presumably the owner's
+button presses on the badge (inferred: the owner pressed buttons during this capture, but
+press times were not logged). **A badge button can start a voice turn, and the phone
+receives the audio.**
+
+**Badge `0xE0` values seen:**
+- `02` after each recording stop;
+- `04` before or around some starts (15:12:25, 15:13:28, 15:13:41, 15:14:32, 15:16:27);
+- `06 02` at 15:12:57: close chat, aiType 2.
+
+`fo/r.java` (~line 8390) only acts on `0xE0` values 1, 5 and 6, so **02 and 04 are ignored by
+ZRun**. Their meaning is inferred from timing: 04 = talk button pressed, 02 = recording done.
+
+**Record mode (`0x8C`)** (the AI recording / voice-memo feature):
+- phone → badge `8C {01 01}` enter, `8C {01 00}` leave, `8C {06 00}`;
+- badge → phone `8C {05 01}` started and `8C {05 00}` stopped, each paired with RCSP speech
+  start/stop (15:17:18–15:17:52, three sessions of 2–4 s).
+
+**Camera mode: a fast live-image path.**
+- 15:18:42: phone sends `0x81 {00}` (open camera). The badge then sends `0x81 {04}`
+  (wants a preview) repeatedly.
+- For each request the phone pushes a JPEG named **`photopreview.jpeg`** with QX
+  `0xDC {08}` (`ro/a0.IMAGE_CAPTURE = 8`), then the normal RCSP `0x21`/`0x27`/`0x1B`/`0x1D`/
+  `0x20`/`0x1C` transfer. The source is `CameraActivity` (~line 905, `cache/photo/photopreview.jpeg`).
+- Each push overwrites the same file name. 32 pushes were made in 25 s:
+  - ~2 KB frames took **0.17–0.29 s** each, about **2–3 fps**, including the 0.3 s gap between pushes;
+  - 17–21 KB frames took 0.75–1.6 s, about 24 KB/s.
+- Ended by phone `0x81 {02}` (close camera) at 15:19:08.
+- That the badge displays each frame live as a viewfinder is inferred from the feature;
+  **the owner should confirm what the badge screen showed.**
+
+**AVRCP/HFP:** no button events appear on the classic link in this capture either.
 
 ## 9. Open questions and their impact on design.md
 
@@ -506,9 +582,17 @@ RCSP rx FE DC BA C0 1C 00 02 0C 00 EF          Stop (status 0) -> phone echoes r
 2. **RCSP auth crypto** (`libjl_auth.so`) is needed for any RCSP file upload or mic audio. It is
    not analysed. JieLi's public SDK demos ship the same library, so the open SDK may be usable
    (inferred).
-3. ~~Which button sends which event~~. Answered in §8.5: in normal display mode, buttons
-   and touch send nothing to the phone. Still open: do they send events when the badge is
-   in AI-chat or record mode, or AVRCP/HFP keys while classic audio is connected?
+3. Buttons: partly answered in §8.6. In AI chat a badge button starts a recording, and the
+   phone gets `0xE1 {01}` + RCSP speech start + OPUS. `0xE0 {04}` probably marks the press.
+   Still open: an exact button-to-event map. A short capture pressing each button once,
+   with times noted, would settle it.
+6. **Camera preview path for the avatar (§8.6).** In camera mode the phone can push
+   `photopreview.jpeg` (`0xDC {08}`) at about 2–3 fps for ~2 KB JPEGs, with no storage
+   used, because the file is overwritten each time. If the badge shows these frames
+   full-screen, this is the best "live avatar" path found so far: open camera mode, then
+   push small frames for idle/listening/thinking/talking. Needs owner confirmation of what the
+   badge displays, and a test of how the badge leaves camera mode when the user presses its
+   buttons.
 4. ~~Real picW/picH and free memory~~. Answered in §8.3: screen 360×360, picture 368×368,
    464 KB free. 464 KB holds roughly 4–5 five-second clips at ZRun's settings
    (about 100 KB each), which limits the "pre-uploaded clip set".
