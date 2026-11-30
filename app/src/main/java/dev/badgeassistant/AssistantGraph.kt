@@ -6,11 +6,17 @@ import dev.badgeassistant.android.AndroidVoice
 import dev.badgeassistant.android.FakeBadgeIntroPlayer
 import dev.badgeassistant.android.L
 import dev.badgeassistant.android.VoskWakeWords
+import dev.badgeassistant.badge.AvatarFrames
+import dev.badgeassistant.badge.BadgeEars
+import dev.badgeassistant.badge.RealBadge
+import dev.badgeassistant.badge.RealBadgeLink
+import dev.badgeassistant.badge.audio.PcmRecognizer
 import dev.badgeassistant.brain.ClaudeBrain
 import dev.badgeassistant.core.AvatarState
 import dev.badgeassistant.core.BadgeEvent
 import dev.badgeassistant.core.Conversation
 import dev.badgeassistant.core.FakeBadgeLink
+import dev.badgeassistant.core.MirrorBadgeLink
 import dev.badgeassistant.core.Persona
 import dev.badgeassistant.settings.KeystoreApiKeyStore
 import kotlinx.coroutines.CoroutineScope
@@ -23,23 +29,32 @@ import kotlinx.coroutines.launch
 /** The app's single set of parts, shared by the service, the screen and the debug hooks. */
 class AssistantGraph private constructor(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** The phone screen's stand-in badge; always present, mirrors what the real badge shows. */
     val badge = FakeBadgeLink()
+    /** The real badge over Bluetooth (docs/zrun-protocol.md); connects in [start] when allowed. */
+    val realBadge = RealBadge(context, scope)
+    val frames = AvatarFrames()
+    private val badges = MirrorBadgeLink(badge, RealBadgeLink(realBadge, frames, scope))
     val keys = KeystoreApiKeyStore(context)
     val voice = AndroidVoice(context)
-    private val ears = AndroidEars(context)
+    val badgeAsr = PcmRecognizer(context)
+    private val ears = BadgeEars(realBadge, fallback = AndroidEars(context), recognizer = badgeAsr)
     private val wake = VoskWakeWords(context)
     private val brain = ClaudeBrain(apiKey = { keys.get() })
     val intro = FakeBadgeIntroPlayer(context)
-    val conversation = Conversation(badge, ears, brain, voice, keys, scope, log = L::i, intro = intro)
+    val conversation = Conversation(badges, ears, brain, voice, keys, scope, log = L::i, intro = intro)
 
     private var running: Job? = null
 
     /** Starts wake words and wiring. Called by the service once the mic permission is granted. */
     fun start() {
+        realBadge.start() // idempotent; also picks up Bluetooth permission granted after first start
         if (running?.isActive == true) return
         running = scope.launch {
             launch { wake.detections.collect { trigger(it) } }
-            launch { badge.events.filterIsInstance<BadgeEvent.Tap>().collect { trigger() } }
+            launch { badges.events.filterIsInstance<BadgeEvent.Tap>().collect { trigger() } }
+            // After the wake-word recognizer has unpacked the shared Vosk model.
+            launch { kotlinx.coroutines.delay(5_000); badgeAsr.warmUp() }
             launch {
                 conversation.state.collect { s -> if (s == AvatarState.IDLE) wake.resume() else wake.pause() }
             }
@@ -52,6 +67,7 @@ class AssistantGraph private constructor(context: Context) {
         running?.cancel()
         conversation.cancel()
         wake.stop()
+        realBadge.stop()
     }
 
     // Every way of starting a turn releases the wake-word mic first, so speech recognition can use it.

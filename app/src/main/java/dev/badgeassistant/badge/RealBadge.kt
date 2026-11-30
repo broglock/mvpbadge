@@ -1,0 +1,318 @@
+package dev.badgeassistant.badge
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.ParcelUuid
+import androidx.core.content.ContextCompat
+import com.jieli.jl_audio_decode.callback.OnDecodeStreamCallback
+import com.jieli.jl_audio_decode.opus.OpusManager
+import com.jieli.jl_audio_decode.opus.model.OpusOption
+import com.jieli.jl_rcsp.model.RecordState
+import dev.badgeassistant.android.L
+import dev.badgeassistant.badge.audio.EndOfSpeech
+import dev.badgeassistant.badge.audio.Wav
+import dev.badgeassistant.badge.jl.JlLink
+import dev.badgeassistant.badge.qx.BadgeInfo
+import dev.badgeassistant.badge.qx.Qx
+import dev.badgeassistant.badge.qx.QxFrame
+import dev.badgeassistant.badge.qx.QxGatt
+import dev.badgeassistant.badge.qx.QxParse
+import dev.badgeassistant.badge.qx.toHex
+import dev.badgeassistant.core.BadgeEvent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+
+/**
+ * The real badge (ZRun "E87"/"E01", JieLi chip): keeps both Bluetooth links up, shows JPEG
+ * frames through the badge's camera-preview mode, and records from the badge mic.
+ * See docs/zrun-protocol.md sections 8-12 for the protocol facts this relies on.
+ */
+@SuppressLint("MissingPermission")
+class RealBadge(private val context: Context, private val scope: CoroutineScope) {
+    enum class Status { OFF, SEARCHING, CONNECTING, READY }
+
+    private val _status = MutableStateFlow(Status.OFF)
+    val status: StateFlow<Status> = _status
+    private val _ready = MutableStateFlow(false)
+    val ready: StateFlow<Boolean> = _ready
+
+    private val _events = MutableSharedFlow<BadgeEvent>(extraBufferCapacity = 8)
+    val events: SharedFlow<BadgeEvent> = _events
+
+    /** Bumped whenever the badge's screen no longer shows our last frame (reconnect, after the mic). */
+    private val _redraw = MutableStateFlow(0)
+    val redraw: StateFlow<Int> = _redraw
+
+    var info: BadgeInfo? = null
+        private set
+
+    private val prefs = context.getSharedPreferences("real_badge", Context.MODE_PRIVATE)
+    private val frameFile = File(context.cacheDir, "badge/photopreview.jpeg") // name must stay photopreview.jpeg
+    private val ops = Mutex() // one badge-screen operation at a time: frame push or mic session
+    private var loop: Job? = null
+    private var connectionJobs: Job? = null
+    private var qx: QxGatt? = null
+    private val jl by lazy { JlLink(context, scope).also { it.addRecordListener(::onRecordState) } }
+    private var cameraOpen = false
+
+    fun start() {
+        if (loop?.isActive == true) return
+        if (!hasPermissions()) {
+            L.w("badge: Bluetooth permissions missing, real badge off")
+            return
+        }
+        loop = scope.launch { connectLoop() }
+    }
+
+    fun stop() {
+        loop?.cancel()
+        loop = null
+        teardown()
+        _status.value = Status.OFF
+    }
+
+    private fun hasPermissions() = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+        .all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+
+    // ---------- connection ----------
+
+    private suspend fun connectLoop() {
+        var backoff = 3_000L
+        while (true) {
+            val ok = runCatching { connectOnce() }.onFailure { L.w("badge: connect error", it) }.getOrDefault(false)
+            if (ok) {
+                backoff = 3_000L
+                _ready.value = true
+                _status.value = Status.READY
+                _redraw.value++
+                L.i("badge: READY ${info ?: ""}")
+                waitUntilLost()
+                L.w("badge: connection lost")
+            }
+            _ready.value = false
+            teardown()
+            _status.value = Status.SEARCHING
+            delay(backoff)
+            backoff = (backoff * 2).coerceAtMost(60_000L)
+        }
+    }
+
+    private suspend fun waitUntilLost() {
+        val q = qx ?: return
+        combine(q.connected, jl.ready) { a, b -> a && b }.first { !it }
+    }
+
+    private fun teardown() {
+        connectionJobs?.cancel()
+        connectionJobs = null
+        runCatching { jl.disconnect() }
+        qx?.close()
+        qx = null
+        cameraOpen = false
+        _ready.value = false
+    }
+
+    private suspend fun connectOnce(): Boolean {
+        _status.value = Status.SEARCHING
+        val dev = prefs.getString("mac", null)?.let { adapter().getRemoteDevice(it) } ?: scan() ?: return false
+        _status.value = Status.CONNECTING
+        L.i("badge: connecting ${dev.address}")
+        val q = QxGatt(context, dev, scope)
+        if (!q.connect()) return false
+        qx = q
+        connectionJobs = scope.launch { q.frames.collect(::onQxFrame) }
+        prefs.edit().putString("mac", dev.address).apply()
+
+        val id = bindId()
+        val bind = q.request(Qx.BIND, byteArrayOf(0x06) + id + id, 5_000) { it.cmd == Qx.BIND_REPLY && it.payload.size > 1 }
+        L.i("badge: bind ${bind?.payload?.toHex()}")
+        info = q.request(Qx.BADGE_INFO_REQ, byteArrayOf(1), 5_000) { QxParse.badgeInfo(it) != null }?.let(QxParse::badgeInfo)
+        return jl.connect(dev)
+    }
+
+    private fun bindId(): ByteArray {
+        val hex = prefs.getString("bind_id", null)
+            ?: (0 until 6).joinToString("") { "%02x".format((0..255).random()) }.also { prefs.edit().putString("bind_id", it).apply() }
+        return hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    }
+
+    private fun adapter() = (context.getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager).adapter
+
+    /** The badge advertises 0xFD00 with manufacturer data starting 0xB3 ("BAJI", badge). */
+    private suspend fun scan(timeoutMs: Long = 15_000): BluetoothDevice? {
+        val scanner = adapter().bluetoothLeScanner ?: return null
+        val found = CompletableDeferred<BluetoothDevice>()
+        val cb = object : ScanCallback() {
+            override fun onScanResult(type: Int, r: ScanResult) {
+                if (isBadge(r.scanRecord?.bytes)) found.complete(r.device)
+            }
+        }
+        scanner.startScan(
+            listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(Qx.ADVERTISED)).build()),
+            ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb,
+        )
+        val d = withTimeoutOrNull(timeoutMs) { found.await() }
+        scanner.stopScan(cb)
+        return d
+    }
+
+    private fun isBadge(record: ByteArray?): Boolean {
+        record ?: return false
+        var i = 0
+        while (i + 2 < record.size) {
+            val len = record[i].toInt() and 0xFF
+            if (len == 0) break
+            if ((record[i + 1].toInt() and 0xFF) == 0xFF && (record[i + 2].toInt() and 0xFF) == Qx.ADV_TYPE_BADGE) return true
+            i += len + 1
+        }
+        return false
+    }
+
+    private fun onQxFrame(f: QxFrame) {
+        val first = f.payload.firstOrNull()?.toInt()?.and(0xFF)
+        when (f.cmd) {
+            Qx.CAMERA -> when (first) {
+                1, 3 -> { L.i("badge: shutter (tap)"); _events.tryEmit(BadgeEvent.Tap) }
+                Qx.CAMERA_CLOSE -> { cameraOpen = false; L.i("badge: left camera mode") }
+                Qx.CAMERA_WANTS_PREVIEW -> {}
+                else -> L.i("badge: camera event ${f.payload.toHex()}")
+            }
+            Qx.BATTERY -> L.i("badge: battery ${QxParse.battery(f)}%")
+            Qx.RESPONSE, Qx.BADGE_INFO, Qx.BIND_REPLY -> {}
+            else -> L.i("badge: event $f")
+        }
+    }
+
+    // ---------- screen ----------
+
+    /** Shows a JPEG (at the badge's picture size) through camera-preview mode. */
+    suspend fun showFrame(jpeg: ByteArray): Boolean = ops.withLock {
+        frameFile.parentFile?.mkdirs()
+        frameFile.writeBytes(jpeg)
+        for (attempt in 1..2) {
+            val q = qx
+            if (!_ready.value || q == null) return@withLock false
+            if (!cameraOpen) {
+                q.send(Qx.CAMERA, byteArrayOf(Qx.CAMERA_OPEN.toByte()))
+                q.send(Qx.FILE_STATE, byteArrayOf(1))
+                cameraOpen = true
+                // The badge ignores RCSP transfers while it is still switching into camera mode
+                // (NotifyPrepareEnv timed out when sent 0.4 s after opening, 2026-11-30).
+                delay(CAMERA_SETTLE_MS)
+            }
+            val t0 = System.currentTimeMillis()
+            val ok = q.sendAndAck(Qx.FILE_TYPE, byteArrayOf(Qx.FILE_IMAGE_CAPTURE.toByte())) == 0 && jl.pushFile(frameFile.absolutePath)
+            L.i("badge: frame ${jpeg.size} B ok=$ok in ${System.currentTimeMillis() - t0} ms (attempt $attempt)")
+            if (ok) return@withLock true
+            cameraOpen = false
+        }
+        false
+    }
+
+    private companion object {
+        const val CAMERA_SETTLE_MS = 1_200L
+    }
+
+    // ---------- mic ----------
+
+    private class Session {
+        val pcm = Channel<ShortArray>(Channel.UNLIMITED)
+        val started = CompletableDeferred<Unit>()
+        val ended = CompletableDeferred<Unit>()
+        var opus: OpusManager? = null
+    }
+    @Volatile private var session: Session? = null
+
+    private fun onRecordState(s: RecordState) {
+        val sess = session
+        when (s.state) {
+            RecordState.RECORD_STATE_START -> {
+                if (sess == null) { L.i("badge: mic started by the badge (not requested)"); return }
+                sess.opus = runCatching { OpusManager() }.onFailure { L.w("badge: opus", it) }.getOrNull()?.also { m ->
+                    m.startDecodeStream(OpusOption().setHasHead(false).setSampleRate(16000).setChannel(1).setPacketSize(40),
+                        object : OnDecodeStreamCallback {
+                            override fun onDecodeStream(pcm: ByteArray) { sess.pcm.trySend(Wav.pcmFromBytes(pcm)) }
+                            override fun onStart() {}
+                            override fun onComplete(path: String?) {}
+                            override fun onError(code: Int, message: String?) { L.w("badge: opus error $code $message") }
+                        })
+                }
+                sess.started.complete(Unit)
+            }
+            RecordState.RECORD_STATE_WORKING -> s.voiceDataBlock?.let { sess?.opus?.writeAudioStream(it) }
+            RecordState.RECORD_STATE_IDLE -> sess?.ended?.complete(Unit)
+        }
+    }
+
+    /**
+     * Records one utterance from the badge mic: opens the badge's chat screen (which leaves
+     * camera mode), starts the mic, stops at end of speech. Returns raw PCM (empty if nobody
+     * spoke), or null if the mic could not be started.
+     */
+    suspend fun record(noSpeechTimeoutMs: Long, maxMs: Long = 20_000, aiType: Int = 2): ShortArray? = ops.withLock {
+        val q = qx
+        if (!_ready.value || q == null) return@withLock null
+        val t = aiType.toByte()
+        val sess = Session().also { session = it }
+        try {
+            q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_SCREEN_OPEN.toByte(), t))
+            cameraOpen = false
+            delay(400)
+            q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_START.toByte(), t))
+            if (withTimeoutOrNull(3_000) { sess.started.await() } == null) {
+                L.w("badge: mic did not start")
+                return@withLock null
+            }
+            q.send(Qx.CHAT_OPST, byteArrayOf(1)) // badge UI: listening
+            val eos = EndOfSpeech(noSpeechTimeoutMs, silenceMs = 1_000, maxMs = maxMs)
+            val chunks = ArrayList<ShortArray>()
+            var result = EndOfSpeech.Result.LISTENING
+            val t0 = System.currentTimeMillis()
+            while (result == EndOfSpeech.Result.LISTENING || result == EndOfSpeech.Result.SPEAKING) {
+                if (sess.ended.isCompleted) { L.i("badge: mic stopped by the badge"); break }
+                val chunk = withTimeoutOrNull(500) { sess.pcm.receive() } ?: if (System.currentTimeMillis() - t0 > maxMs + 2_000) break else continue
+                chunks += chunk
+                var i = 0
+                while (i < chunk.size) {
+                    result = eos.feed(chunk.copyOfRange(i, minOf(chunk.size, i + 320)))
+                    i += 320
+                }
+            }
+            L.i("badge: utterance end $result after ${System.currentTimeMillis() - t0} ms")
+            q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t))
+            withTimeoutOrNull(3_000) { sess.ended.await() }
+            q.send(Qx.CHAT_OPST, byteArrayOf(2)) // badge UI: recording finished
+            if (!eos.sawSpeech) return@withLock ShortArray(0)
+            val out = ShortArray(chunks.sumOf { it.size })
+            var pos = 0
+            chunks.forEach { it.copyInto(out, pos); pos += it.size }
+            out
+        } finally {
+            sess.opus?.let { runCatching { it.stopDecodeStream(); it.release() } }
+            session = null
+            runCatching { q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_SCREEN_CLOSE.toByte(), t)) }
+            _redraw.value++
+        }
+    }
+}

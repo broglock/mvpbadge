@@ -19,6 +19,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import dev.badgeassistant.badge.RealBadge
 import dev.badgeassistant.core.FakeBadgeLink
 import kotlinx.coroutines.flow.StateFlow
 
@@ -28,8 +29,10 @@ fun FakeBadgeScreen(
     badge: FakeBadgeLink,
     introPlaying: StateFlow<ExoPlayer?>,
     status: String,
+    realBadge: StateFlow<RealBadge.Status>,
     onSettings: () -> Unit,
 ) {
+    val real by realBadge.collectAsState()
     val shown by badge.shown.collectAsState()
     val player by introPlaying.collectAsState()
     Column(
@@ -56,6 +59,7 @@ fun FakeBadgeScreen(
         }
         Text("${shown.first.displayName} · ${shown.second.name.lowercase()}")
         Text(status)
+        Text("Badge: ${real.name.lowercase()}")
         OutlinedButton(onClick = onSettings) { Text("Settings") }
     }
 }

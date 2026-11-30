@@ -33,16 +33,17 @@ class MainActivity : ComponentActivity() {
                     if (showSettings) {
                         SettingsScreen(graph.keys) { showSettings = false }
                     } else {
-                        FakeBadgeScreen(graph.badge, graph.intro.current, status) { showSettings = true }
+                        FakeBadgeScreen(graph.badge, graph.intro.current, status, graph.realBadge.status) { showSettings = true }
                     }
                 }
             }
         }
-        if (micGranted()) startIfAllowed()
-        else askPermissions.launch(arrayOf(
+        val wanted = arrayOf(
             Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS,
             Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN,
-        ))
+        )
+        val missing = wanted.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) startIfAllowed() else askPermissions.launch(missing.toTypedArray())
     }
 
     private fun micGranted() =

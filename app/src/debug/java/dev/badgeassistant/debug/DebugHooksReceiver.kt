@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import dev.badgeassistant.AssistantGraph
 import dev.badgeassistant.android.L
-import dev.badgeassistant.badge.BadgeProbe
+import dev.badgeassistant.badge.audio.MicGain
+import dev.badgeassistant.badge.audio.Wav
+import dev.badgeassistant.core.AvatarState
+import kotlinx.coroutines.launch
 import dev.badgeassistant.core.Persona
 
 /**
@@ -36,33 +39,53 @@ class DebugHooksReceiver : BroadcastReceiver() {
     }
 
     /**
-     * Real-badge proof of concept (docs/zrun-protocol.md). Examples:
-     * adb shell am broadcast -a dev.badgeassistant.BADGE_CONNECT -p dev.badgeassistant [--es mac 36:83:00:00:10:D3] [--ez bind false]
-     * adb shell am broadcast -a dev.badgeassistant.BADGE_CAMERA -p dev.badgeassistant --ez on true
-     * adb shell am broadcast -a dev.badgeassistant.BADGE_FRAME -p dev.badgeassistant --es text THINKING
-     * adb shell am broadcast -a dev.badgeassistant.BADGE_FRAMES -p dev.badgeassistant --ei rounds 3 --ei quality 50
-     * adb shell am broadcast -a dev.badgeassistant.BADGE_MIC -p dev.badgeassistant --ei seconds 4 --ei aitype 2
+     * Real badge (docs/zrun-protocol.md). Examples:
+     * adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_CONNECT
+     * adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_FRAME --es state THINKING [--es persona leeroy]
+     * adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_FRAME --es state CALIBRATE
+     * adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_MIC [--ei timeout 6000]
+     * adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_ASR --es path <16 kHz wav on phone>
+     * adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_DISCONNECT
      */
     private fun badge(context: Context, intent: Intent) {
-        val probe = BadgeProbe.get(context)
-        when (intent.action) {
-            "dev.badgeassistant.BADGE_CONNECT" -> probe.run("connect") {
-                probe.connect(intent.getStringExtra("mac"), intent.getBooleanExtra("bind", true))
+        val graph = AssistantGraph.get(context)
+        val badge = graph.realBadge
+        val pending = goAsync()
+        graph.scope.launch {
+            try {
+                when (intent.action) {
+                    "dev.badgeassistant.BADGE_CONNECT" -> badge.start()
+                    "dev.badgeassistant.BADGE_DISCONNECT" -> badge.stop()
+                    "dev.badgeassistant.BADGE_FRAME" -> {
+                        val state = intent.getStringExtra("state") ?: "IDLE"
+                        val persona = if (intent.getStringExtra("persona")?.lowercase() == "leeroy") Persona.LEEROY else Persona.LILI
+                        val w = badge.info?.pictureW ?: 368
+                        val h = badge.info?.pictureH ?: 368
+                        val jpeg = if (state == "CALIBRATE") graph.frames.calibration(w, h)
+                            else graph.frames.jpeg(persona, AvatarState.valueOf(state), w, h)
+                        L.i("debug: frame $state ok=${badge.showFrame(jpeg)}")
+                    }
+                    "dev.badgeassistant.BADGE_MIC" -> {
+                        val pcm = badge.record(intent.getIntExtra("timeout", 6_000).toLong())
+                        if (pcm == null) { L.i("debug: mic unavailable"); return@launch }
+                        val dir = java.io.File(context.getExternalFilesDir(null), "badge")
+                        val stamp = System.currentTimeMillis() / 1000
+                        Wav.write(java.io.File(dir, "mic_${stamp}_raw.wav"), pcm)
+                        val boosted = MicGain.boost(pcm)
+                        Wav.write(java.io.File(dir, "mic_${stamp}_boosted.wav"), boosted)
+                        L.i("debug: mic ${pcm.size / 16} ms, gain %.1f dB, heard '%s'".format(MicGain.gainDb(pcm), graph.badgeAsr.recognize(boosted)))
+                    }
+                    "dev.badgeassistant.BADGE_ASR" -> {
+                        val bytes = java.io.File(intent.getStringExtra("path").orEmpty()).readBytes()
+                        val pcm = Wav.pcmFromBytes(bytes.copyOfRange(44, bytes.size))
+                        L.i("debug: asr '${graph.badgeAsr.recognize(pcm)}'")
+                    }
+                }
+            } catch (t: Throwable) {
+                L.w("debug: ${intent.action} failed", t)
+            } finally {
+                pending.finish()
             }
-            "dev.badgeassistant.BADGE_INFO" -> probe.run("info") { probe.readInfo() }
-            "dev.badgeassistant.BADGE_CAMERA" -> probe.run("camera") {
-                if (intent.getBooleanExtra("on", true)) probe.cameraOpen() else probe.cameraClose()
-            }
-            "dev.badgeassistant.BADGE_FRAME" -> probe.run("frame") {
-                probe.pushFrame(intent.getStringExtra("text") ?: "IDLE", intent.getIntExtra("quality", 60))
-            }
-            "dev.badgeassistant.BADGE_FRAMES" -> probe.run("frames") {
-                probe.frameLoop(intent.getIntExtra("rounds", 2), intent.getIntExtra("quality", 60))
-            }
-            "dev.badgeassistant.BADGE_MIC" -> probe.run("mic") {
-                probe.mic(intent.getIntExtra("seconds", 4), intent.getIntExtra("aitype", 2))
-            }
-            "dev.badgeassistant.BADGE_DISCONNECT" -> probe.run("disconnect") { probe.disconnect() }
         }
     }
 }
