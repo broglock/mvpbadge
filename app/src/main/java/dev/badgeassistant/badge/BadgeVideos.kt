@@ -40,12 +40,19 @@ class BadgeVideos(private val context: Context, private val badge: RealBadge, pr
         if (_status.value is Status.Uploading) return
         _status.value = Status.Uploading(clip)
         scope.launch {
-            val result = if (!badge.ready.value) {
-                Status.Failed(clip, "badge not connected")
-            } else {
-                val data = context.assets.open("clips/${clip.file}").readBytes()
-                val replaced = badge.replaceWallpaper(data, "v_${clip.id}.avi")
-                if (replaced != null) Status.Done(clip) else Status.Failed(clip, "upload failed")
+            val fileName = "v_${clip.id}.avi"
+            val result = when {
+                !badge.ready.value -> Status.Failed(clip, "badge not connected")
+                // Already there (chosen before, or put there another way): no 30-50 s re-upload.
+                badge.mediaNames()?.contains(fileName) == true -> {
+                    L.i("badge video ${clip.id}: already on the badge, not uploading")
+                    Status.Done(clip)
+                }
+                else -> {
+                    val data = context.assets.open("clips/${clip.file}").readBytes()
+                    val replaced = badge.replaceWallpaper(data, fileName)
+                    if (replaced != null) Status.Done(clip) else Status.Failed(clip, "upload failed")
+                }
             }
             if (result is Status.Done) {
                 prefs.edit().putString("current", clip.id).apply()
