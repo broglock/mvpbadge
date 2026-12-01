@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".debug.DebugHooksReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.badgeassistant.ASK" />
+                <action android:name="dev.badgeassistant.SAY" />
+                <action android:name="dev.badgeassistant.LISTEN" />
+                <action android:name="dev.badgeassistant.TAP" />
+                <action android:name="dev.badgeassistant.CANCEL" />
+                <action android:name="dev.badgeassistant.STATE" />
+                <action android:name="dev.badgeassistant.INTRO" />
+                <action android:name="dev.badgeassistant.BADGE_CONNECT" />
+                <action android:name="dev.badgeassistant.BADGE_FRAME" />
+                <action android:name="dev.badgeassistant.BADGE_MIC" />
+                <action android:name="dev.badgeassistant.BADGE_DISCONNECT" />
+                <action android:name="dev.badgeassistant.BADGE_WALLPAPER" />
+                <action android:name="dev.badgeassistant.BADGE_MEDIA" />
+                <action android:name="dev.badgeassistant.BADGE_ASR" />
+                <action android:name="dev.badgeassistant.BADGE_PAIR" />
+                <action android:name="dev.badgeassistant.BADGE_AUDIO" />
+                <action android:name="dev.badgeassistant.BADGE_SPEAKERTEST" />
+                <action android:name="dev.badgeassistant.BADGE_CHATAUDIO" />
+                <action android:name="dev.badgeassistant.BADGE_AVATARTALK" />
+                <action android:name="dev.badgeassistant.BADGE_CHATIMAGE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

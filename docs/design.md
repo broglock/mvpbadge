@@ -3,6 +3,25 @@
 Date: 2026-11-29
 Status: reviewed, awaiting owner approval
 
+## 2026-11-30 badge change
+
+The badge that arrived is **not** the INNCNN / Bagibagi badge this document assumed.
+Bagibagi will not connect to it. The real badge pairs with **ZRun** (`com.zijun.zrun`
+v2.9.9, Shenzhen Zijun Technology, zgntec.com; the manual calls it "Badgemate").
+It advertises as **E87** and shows up on USB as VID 0x3654 / PID 0x4B55 ("BR35 UDISK" + USB
+Audio + HID). The chip is JieLi.
+
+**The Bagibagi findings below ("What we know about the badge", the UUIDs, command list,
+Bluetrum) no longer apply.** Read them as history. The protocol is now documented in
+[zrun-protocol.md](zrun-protocol.md). In short:
+- control and badge events use the vendor "QX" protocol on `C2E6FD00` (write FD02, notify FD01);
+- media upload (JPEG or MJPEG AVI, sized to what the badge reports) and mic audio
+  (OPUS 16 kHz) use JieLi RCSP on `AE00`/`AE01`/`AE02`, behind a JieLi auth handshake;
+- the speaker uses A2DP.
+
+ZRun has no command to switch between stored clips, so the pre-uploaded-clip avatar
+approach needs re-testing. See zrun-protocol.md §9.
+
 ## Intent
 
 Turn an INNCNN 1.7" touchscreen digital badge into the face and voice of a
@@ -62,6 +81,12 @@ From the companion app (`com.tree.bagibagi` v1.2.2, pulled to
 - Video reaches the badge as an uploaded wallpaper file, not a live stream.
 - No evidence the badge reports touch events to the phone. Button ("key") settings
   exist; whether presses are reported is unknown.
+
+From the owner, 2026-11-29: plugged into the PC over USB, the badge tried to
+mount as a drive (H:) but its battery was at 4%. If it mounts once charged, clips
+can be loaded by copying files, and the drive's existing files show the expected
+format (resolution, codec, naming). Bluetooth is then only needed for live
+control (switching clips, events), not for loading media.
 
 ## Unknowns to settle on day one with the badge
 
@@ -152,17 +177,23 @@ Avatar sub-approach:
   Security! I'm on a never-ending quest to help others protect their realms
   against the dark shadows of cyber villains. I'm passionate about learning, and
   sharing my knowledge with others! Check out my QR code..."
-- Visual: an animated shield character talks (lip sync from the voice track),
-  then a QR code for https://www.simple-security.ca grows in, flashes three times
-  and pulses for 6 s. Total 22 s.
+- Visual (v3, current): a cyberpunk netrunner (hood, visor, respirator whose LED
+  bars follow the voice) in a neon city. The owner's Microsoft MVP badge pops up
+  on "MVP", flips to a Cybersecurity back face with a live attack graph (attacks
+  blocked by a defense ring), then pins to the chest. A QR code for
+  https://www.simple-security.ca then grows in, flashes three times and pulses
+  for 6 s. Total about 31 s. Voice: `anon_whisper` (owner pick, 2026-11-29: a
+  whisper pitched down with a long echo); other samples in
+  `assets/whoami/voice_options/`. v1 (shield character) files remain in
+  `assets/whoami/`.
 - Same intro for both personas. It speaks as the owner, not as LiLi or Leeroy.
 - Assets in `assets/whoami/`, generator scripts in `tools/whoami/` (see the
   README there).
-- Phase 1 (fake badge): play `whoami_intro.mp4` with sound on the fake badge
-  screen.
-- Real badge: the badge's 3 to 5 s clip limit rules out the full 22 s file.
-  Plan: show `badge_whoami_talk_5s.mp4` (looping) while `whoami_voice.wav` plays
-  through the badge speaker, then switch to `badge_whoami_qr_4s.mp4` (or
+- Phase 1 (fake badge): play `v3/whoami_intro_cyberpunk_anon_whisper.mp4` with sound on the
+  fake badge screen.
+- Real badge: the badge's 3 to 5 s clip limit rules out the full 31 s file.
+  Plan: show `v3/badge_cyberpunk_talk_5s.mp4` (looping) while `v3/whoami_voice_anon_whisper.wav`
+  plays through the badge speaker, then switch to `v3/badge_cyberpunk_qr_4s.mp4` (or
   `badge_whoami_qr_still.png`) when the voice ends. If the badge does accept
   longer clips, upload the full video instead.
 - After the intro the session continues like any reply: back to listening for a

@@ -7,3 +7,19 @@ local.properties
 .superpowers/
 .idea/
 *.iml
+
+# Vosk model (fetched by tools/fetch-vosk-model.ps1)
+app/src/main/assets/model-en-us/
+
+# Pulled vendor APKs and decompiled code (never commit)
+apk/
+
+# Whisper model (fetched by tools/fetch-whisper-model.ps1)
+app/src/main/assets/whisper/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Native build output (CMake/NDK)
+app/.cxx/

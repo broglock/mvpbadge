@@ -285,7 +285,7 @@ Flow per design: LISTENING → (Text) THINKING → TALKING (speak each sentence 
 
 **Files:**
 - Create: `app/src/main/java/dev/badgeassistant/core/IntroMatcher.kt`, `core/Intro.kt`, `android/FakeBadgeIntroPlayer.kt`
-- Create: `app/src/main/assets/whoami/whoami_intro.mp4` (copy from `assets/whoami/`)
+- Create: `app/src/main/assets/whoami/whoami_intro.mp4` (copy of `assets/whoami/v3/whoami_intro_cyberpunk_anon_whisper.mp4`)
 - Modify: `core/Conversation.kt`, `ui/FakeBadgeScreen.kt`, `AssistantService.kt`, `debug/DebugHooksReceiver.kt`, `app/build.gradle.kts` (Media3 `media3-exoplayer` + `media3-ui`)
 - Test: `app/src/test/java/dev/badgeassistant/core/IntroMatcherTest.kt`; add cases to `core/ConversationTest.kt`
 
@@ -319,4 +319,4 @@ Flow per design: LISTENING → (Text) THINKING → TALKING (speak each sentence 
 
 ## Next plan (after the badge arrives)
 
-Badge-day plan, written from the capture: HCI snoop capture and decode (PC Python + bleak via the USB dongle), `Protocol` with unit tests from captured bytes, `BleBadgeLink` replacing `FakeBadgeLink`, placeholder clip set generation and upload, clip switching timing, badge as Bluetooth speaker, badge tap/button events, and a real-badge `IntroPlayer` (upload the who-are-you talk and QR clips; loop the talk clip while `whoami_voice.wav` plays through the badge, switch to the QR clip when the voice ends).
+Badge-day plan, written from the capture: HCI snoop capture and decode (PC Python + bleak via the USB dongle), `Protocol` with unit tests from captured bytes, `BleBadgeLink` replacing `FakeBadgeLink`, placeholder clip set generation and upload, clip switching timing, badge as Bluetooth speaker, badge tap/button events, and a real-badge `IntroPlayer` (upload the who-are-you talk and QR clips; loop `v3/badge_cyberpunk_talk_5s.mp4` while `v3/whoami_voice_anon_whisper.wav` plays through the badge, switch to `v3/badge_cyberpunk_qr_4s.mp4` when the voice ends).

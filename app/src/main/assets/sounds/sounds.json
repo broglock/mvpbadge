@@ -1,0 +1,104 @@
+[
+  {
+    "id": "access_granted",
+    "title": "Access granted",
+    "group": "cyber",
+    "file": "access_granted.wav"
+  },
+  {
+    "id": "access_denied",
+    "title": "Access denied",
+    "group": "cyber",
+    "file": "access_denied.wav"
+  },
+  {
+    "id": "threat_blocked",
+    "title": "Threat blocked",
+    "group": "cyber",
+    "file": "threat_blocked.wav"
+  },
+  {
+    "id": "red_alert",
+    "title": "Red alert",
+    "group": "cyber",
+    "file": "red_alert.wav"
+  },
+  {
+    "id": "scan",
+    "title": "Scanning",
+    "group": "cyber",
+    "file": "scan.wav"
+  },
+  {
+    "id": "glitch",
+    "title": "Glitch",
+    "group": "cyber",
+    "file": "glitch.wav"
+  },
+  {
+    "id": "data_stream",
+    "title": "Data stream",
+    "group": "cyber",
+    "file": "data_stream.wav"
+  },
+  {
+    "id": "firewall_up",
+    "title": "Firewall up",
+    "group": "cyber",
+    "file": "firewall_up.wav"
+  },
+  {
+    "id": "typing",
+    "title": "Hacker typing",
+    "group": "cyber",
+    "file": "typing.wav"
+  },
+  {
+    "id": "shuriken",
+    "title": "Shuriken",
+    "group": "ninja",
+    "file": "shuriken.wav"
+  },
+  {
+    "id": "katana",
+    "title": "Katana",
+    "group": "ninja",
+    "file": "katana.wav"
+  },
+  {
+    "id": "taiko",
+    "title": "Taiko drums",
+    "group": "ninja",
+    "file": "taiko.wav"
+  },
+  {
+    "id": "smoke_bomb",
+    "title": "Smoke bomb",
+    "group": "ninja",
+    "file": "smoke_bomb.wav"
+  },
+  {
+    "id": "koto",
+    "title": "Koto",
+    "group": "ninja",
+    "file": "koto.wav"
+  },
+  {
+    "id": "shakuhachi",
+    "title": "Shakuhachi",
+    "group": "ninja",
+    "file": "shakuhachi.wav"
+  },
+  {
+    "id": "chakra_charge",
+    "title": "Chakra charge",
+    "group": "ninja",
+    "file": "chakra_charge.wav"
+  },
+  {
+    "id": "temple_bell",
+    "title": "Temple bell",
+    "group": "ninja",
+    "file": "temple_bell.wav"
+  }
+]
