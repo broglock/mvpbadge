@@ -41,7 +41,7 @@ Design: [docs/design.md](docs/design.md). Badge protocol: [docs/zrun-protocol.md
 
 ### People screen and recall
 - **People** on the main page lists everyone you met (with notes and every conversation's full transcript) and your recordings (summary, transcript, playback). Edit, delete and copy are all there.
-- **Ask the badge:** "what were the names of the last three people I talked to?", "what did John say about his team?", "what was this morning's talk about?". Memory is stored encrypted on the phone only; only text is sent to Claude.
+- **Ask the badge:** "what were the names of the last three people I talked to?", "tell me about John Smith" (how often and when you met, the note, each conversation), "what was this morning's talk about?". With more than one John she asks "John Smith or John Brady?". Memory is stored encrypted on the phone only; only text is sent to Claude.
 
 ### Tracker scan
 - **Passive Bluetooth scan:** listens for trackers (Apple Find My, Tile, Samsung SmartTag, Google Find My Device network) and other devices around you, without connecting to anything.

@@ -33,6 +33,47 @@ class MemoryPromptTest {
         assertFalse(c.contains("note of Mark"))
     }
 
+    private fun full(id: String, name: String, detail: String, lastMet: Long, meetings: List<Meeting>) =
+        Person(id, name, detail, "note of $name", "summary of $name", meetings.minOf { it.startMs }, lastMet, meetings)
+
+    @Test fun fullNamePicksThatPerson() {
+        val smith = full("a", "John Smith", "Contoso", now - hour, listOf(Meeting("m1", now - 2 * hour, now - hour, emptyList(), summary = "talked Sentinel", pendingSummary = false)))
+        val carter = full("b", "John Carter", "Fabrikam", now - 2 * hour, listOf(Meeting("m2", now - 3 * hour, now - 2 * hour, emptyList(), summary = "talked SOAR", pendingSummary = false)))
+        val c = MemoryPrompt.context(Memory(people = listOf(smith, carter)), "tell me about John Smith", now)
+        assertTrue(c.contains("note of John Smith"))
+        assertFalse(c.contains("note of John Carter"))
+    }
+
+    @Test fun ambiguousFirstNameGivesBothAndSaysToAsk() {
+        val smith = full("a", "John Smith", "Contoso", now - hour, listOf(Meeting("m1", now - 2 * hour, now - hour, emptyList(), pendingSummary = false)))
+        val carter = full("b", "John Carter", "Fabrikam", now - 2 * hour, listOf(Meeting("m2", now - 3 * hour, now - 2 * hour, emptyList(), pendingSummary = false)))
+        val c = MemoryPrompt.context(Memory(people = listOf(smith, carter)), "tell me about John", now)
+        assertTrue(c.contains("note of John Smith"))
+        assertTrue(c.contains("note of John Carter"))
+        assertTrue(c, c.contains("\"John Smith or John Carter?\""))
+    }
+
+    @Test fun sameFullNameIsToldApartByDetail() {
+        val a = full("a", "John", "Contoso", now - hour, listOf(Meeting("m1", now - 2 * hour, now - hour, emptyList(), pendingSummary = false)))
+        val b = full("b", "John", "Fabrikam", now - 2 * hour, listOf(Meeting("m2", now - 3 * hour, now - 2 * hour, emptyList(), pendingSummary = false)))
+        val c = MemoryPrompt.context(Memory(people = listOf(a, b)), "tell me about John", now)
+        assertTrue(c, c.contains("\"John from Contoso or John from Fabrikam?\""))
+    }
+
+    @Test fun personDetailsCoverEveryMeetingAndWhenYouMet() {
+        val day = 24 * hour
+        val meetings = listOf(
+            Meeting("m1", now - 120 * day, now - 120 * day + hour, emptyList(), summary = "first chat about XDR", pendingSummary = false),
+            Meeting("m2", now - 3 * hour, now - 2 * hour, emptyList(), summary = "follow-up on the rollout", pendingSummary = false),
+        )
+        val john = full("a", "John Smith", "Contoso", now - 2 * hour, meetings)
+        val c = MemoryPrompt.context(Memory(people = listOf(john)), "tell me about John", now)
+        assertTrue(c.contains("first chat about XDR"))
+        assertTrue(c.contains("follow-up on the rollout"))
+        assertTrue(c, c.contains("met 2 times"))
+        assertTrue(c, c.contains("first met " + RelativeTime.ago(now, now - 120 * day)))
+    }
+
     @Test fun capsPeople() {
         val people = (1..60).map { person("p$it", "Name$it", now - it * hour) }
         val c = MemoryPrompt.context(Memory(people = people), "hi", now, maxPeople = 50)
