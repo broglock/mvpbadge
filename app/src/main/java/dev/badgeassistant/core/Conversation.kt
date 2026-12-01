@@ -71,15 +71,29 @@ class Conversation(
     }
 
     private suspend fun runSession(firstText: String?) {
-        val p = _persona.value
+        var p = _persona.value
         val history = mutableListOf<Turn>()
         try {
             var pending = firstText
             var timeout = firstListenTimeoutMs
             while (true) {
-                val text = pending ?: hear(p, timeout) ?: break
+                var text = pending ?: hear(p, timeout) ?: break
                 pending = null
                 timeout = followUpTimeoutMs
+
+                // "Leeroy, what do you think?" mid-conversation hands over; the history carries on.
+                val switch = PersonaSwitch.leading(text)
+                if (switch != null) {
+                    val (who, rest) = switch
+                    if (who != p) {
+                        log("switched to ${who.displayName}")
+                        p = who
+                        _persona.value = who
+                        setState(p, AvatarState.LISTENING)
+                    }
+                    if (rest.isBlank()) continue // just the name: listen for the question
+                    text = rest
+                }
 
                 if (EndMatcher.matches(text)) {
                     log("closing reply: $text")

@@ -8,7 +8,7 @@ Design: [docs/design.md](docs/design.md). Badge protocol: [docs/zrun-protocol.md
 
 ### Talking to it
 - **Two assistants:** LiLi and Leeroy, each with its own personality prompt and voice. Pick one in Settings and the badge face switches right away.
-- **Wake words:** each assistant's name starts a conversation, detected on the phone without going online.
+- **Wake words:** each assistant's name starts a conversation, detected on the phone without going online. Mid-conversation, starting a line with the other name ("Leeroy, what do you think?") hands over, and the conversation so far carries on.
 - **Replies from Claude:** streamed and spoken sentence by sentence, so the badge starts talking before the whole reply arrives.
 - **Badge mic and speaker:** you speak into the badge's own mic, which on-device Whisper transcribes, and replies play through the badge speaker over Bluetooth audio. The phone boosts the mic level because the badge mic is quiet.
 - **Ending a conversation:** say so, tap, or press the badge's side button.

@@ -104,6 +104,15 @@ class ConversationTest {
             onCommand = onCommand,
         )
 
+    @Test fun sayingTheOtherNameMidConversationSwitchesPersona() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("hello"), Heard.Text("Leeroy, what do you think?"), Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf(Persona.LILI, Persona.LEEROY), brain.calls.map { it.first })
+        assertEquals("what do you think?", brain.calls[1].second.last().text)
+        assertEquals(3, brain.calls[1].second.size) // LiLi's exchange carries over
+        assertEquals(Persona.LEEROY, c.persona.value)
+    }
+
     @Test fun handsCommandsToOnCommand() = runTest {
         val got = mutableListOf<Command>()
         val c = conversation(ScriptedEars(Heard.Text("meet my friend John"), Heard.Nothing), onCommand = { _, cmd -> got += cmd; true })
