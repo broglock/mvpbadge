@@ -73,6 +73,13 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
      */
     val parked: StateFlow<Boolean> = _parked
 
+    private val _battery = MutableStateFlow<Int?>(null)
+    /**
+     * The badge's battery in percent, or null until it first reports. Kept across the short link
+     * drops the badge makes whenever its chat screen closes; asked for on connect and every few minutes.
+     */
+    val battery: StateFlow<Int?> = _battery
+
     private val _soundBoard = MutableStateFlow(false)
     /** True while the sound board holds the badge's chat screen open for its speaker. */
     val soundBoard: StateFlow<Boolean> = _soundBoard
@@ -107,6 +114,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     private val ops = Mutex() // one badge-screen operation at a time: frame push or mic session
     private var loop: Job? = null
     private var connectionJobs: Job? = null
+    private var batteryJob: Job? = null
     private var qx: QxGatt? = null
     private val jl by lazy { JlLink(context, scope).also { it.addRecordListener(::onRecordState) } }
     @Volatile private var cameraOpen = false
@@ -146,6 +154,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         if (receiverRegistered) { runCatching { context.unregisterReceiver(a2dpReceiver) }; receiverRegistered = false }
         teardown()
         _status.value = Status.OFF
+        _battery.value = null
     }
 
     private fun hasPermissions() = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
@@ -180,6 +189,20 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         }
     }
 
+    /** Debug: sends one raw QX command; replies show in the log as "qx rx". */
+    suspend fun sendQx(cmd: Int, payload: ByteArray) {
+        qx?.send(cmd, payload) ?: L.w("debug: qx not connected")
+    }
+
+    /** Asks for the battery (0x29 {80}, docs/zrun-protocol.md 4.5) now and every few minutes; replies arrive as 0x27. */
+    private suspend fun pollBattery(q: QxGatt) {
+        while (true) {
+            if (!_uploading.value) runCatching { q.send(Qx.REQ_DATA, byteArrayOf(BATTERY_MASK), ackWanted = false) }
+                .onFailure { L.w("badge: battery request failed", it) }
+            delay(BATTERY_POLL_MS)
+        }
+    }
+
     private suspend fun waitUntilLost() {
         val q = qx ?: return
         combine(q.connected, jl.ready) { a, b -> a && b }.first { !it }
@@ -188,6 +211,8 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     private fun teardown() {
         connectionJobs?.cancel()
         connectionJobs = null
+        batteryJob?.cancel()
+        batteryJob = null
         runCatching { jl.disconnect() }
         qx?.close()
         qx = null
@@ -211,6 +236,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         val bind = q.request(Qx.BIND, byteArrayOf(0x06) + id + id, 5_000) { it.cmd == Qx.BIND_REPLY && it.payload.size > 1 }
         L.i("badge: bind ${bind?.payload?.toHex()}")
         info = q.request(Qx.BADGE_INFO_REQ, byteArrayOf(1), 5_000) { QxParse.badgeInfo(it) != null }?.let(QxParse::badgeInfo)
+        batteryJob = scope.launch { pollBattery(q) }
         return jl.connect(dev)
     }
 
@@ -298,7 +324,10 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
                     else -> L.i("badge: chat event ${f.payload.toHex()}")
                 }
             }
-            Qx.BATTERY -> L.i("badge: battery ${QxParse.battery(f)}%")
+            Qx.BATTERY -> QxParse.battery(f)?.let { pct ->
+                if (pct != _battery.value) L.i("badge: battery $pct%")
+                _battery.value = pct
+            }
             Qx.RESPONSE, Qx.BADGE_INFO, Qx.BIND_REPLY -> {}
             else -> L.i("badge: event $f")
         }
@@ -410,6 +439,8 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         const val UPLOAD_SETTLE_MS = 1_000L
         const val CAMERA_ECHO_MS = 1_500L
         // Replies to our own requests and periodic reports: not presses.
+        const val BATTERY_MASK: Byte = 0x80.toByte() // tested 2026-12-01: only bit 0x80 brings 0x27
+        const val BATTERY_POLL_MS = 5 * 60_000L
         val QUIET_CMDS = setOf(Qx.RESPONSE, Qx.BADGE_INFO, Qx.BIND_REPLY, Qx.BATTERY)
         const val CAMERA_SETTLE_MS = 1_200L
         const val RECONNECT_FAST_MS = 300L

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,8 +27,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.badgeassistant.badge.BadgeVideos
 import dev.badgeassistant.core.Persona
+import dev.badgeassistant.ui.MediaVolumeSlider
+import dev.badgeassistant.ui.home.HomeStyle
+import dev.badgeassistant.ui.home.HomeStyleStore
+import androidx.compose.material3.Switch
+import androidx.compose.material3.MaterialTheme
 import kotlinx.coroutines.flow.StateFlow
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     store: ApiKeyStore,
@@ -34,6 +42,9 @@ fun SettingsScreen(
     persona: StateFlow<Persona>,
     onPersona: (Persona) -> Unit,
     videos: BadgeVideos,
+    parkTimeout: ParkTimeoutStore,
+    homeStyle: HomeStyleStore,
+    watch: WatchStore,
     onDone: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
@@ -58,6 +69,57 @@ fun SettingsScreen(
             }
         }
 
+        val style by homeStyle.style.collectAsState()
+        val watchOn by watch.enabled.collectAsState()
+        val watchMin by watch.minutes.collectAsState()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Watch for trackers in the background")
+                Text(
+                    "Scans every few minutes and alerts you to a high-risk device, even when the app is closed. Uses more battery.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(checked = watchOn, onCheckedChange = { watch.setEnabled(it) })
+        }
+        if (watchOn) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Every", Modifier.padding(end = 6.dp))
+                WatchStore.CHOICES.forEach { m ->
+                    Row(
+                        Modifier.selectable(selected = watchMin == m, onClick = { watch.setMinutes(m) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = watchMin == m, onClick = { watch.setMinutes(m) })
+                        Text("$m min")
+                    }
+                }
+            }
+        }
+
+        Text("App style")
+        HomeStyle.entries.forEach { s ->
+            Row(
+                Modifier.fillMaxWidth().selectable(selected = style == s, onClick = { homeStyle.set(s) }),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = style == s, onClick = { homeStyle.set(s) })
+                Column {
+                    Text(s.title)
+                    Text(s.blurb, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        Text("Badge speaker volume")
+        MediaVolumeSlider(Modifier.fillMaxWidth())
+        Text(
+            "The badge speaker only connects while the badge's chat screen is open (in a conversation or on the sound board). " +
+                "The phone keeps a separate level for each device, so set the badge's level there.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+
         val currentVideo by videos.current.collectAsState()
         val videoStatus by videos.status.collectAsState()
         Text("Badge video (plays when the badge shows nothing else)")
@@ -78,6 +140,24 @@ fun SettingsScreen(
                 BadgeVideos.Status.Idle -> ""
             },
         )
+
+        val parkMinutes by parkTimeout.minutes.collectAsState()
+        Text("After a side press, return to the avatar")
+        Text(
+            "A second side press blanks the badge and the phone can't see it, so the app brings the avatar back on its own.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ParkTimeoutStore.CHOICES.forEach { m ->
+                Row(
+                    Modifier.selectable(selected = parkMinutes == m, onClick = { parkTimeout.set(m) }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = parkMinutes == m, onClick = { parkTimeout.set(m) })
+                    Text(if (m == 0) "Never" else "$m min")
+                }
+            }
+        }
 
         Text("Badge during conversations")
         BadgeMode.entries.forEach { option ->
