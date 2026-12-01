@@ -608,12 +608,64 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         L.i("badge: recorder state after reset ${jl.record.recordState.state}")
     }
 
+    /** Opens the chat screen if needed and starts the badge mic for [sess]; false if it didn't start. */
+    private suspend fun startMic(q: QxGatt, t: Byte, aiType: Int, sess: Session): Boolean {
+        if (!chatOpen) setChatLocked(q, true, aiType)
+        resetRecorderIfBusy(q, t)
+        q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_START.toByte(), t))
+        if (withTimeoutOrNull(3_000) { sess.started.await() } != null) return true
+        // The badge may still be recording from an earlier, aborted turn: then it streams audio
+        // but sends no new "speech start". Stop it and start again once.
+        L.w("badge: mic did not start, stopping the badge mic and retrying")
+        q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t))
+        delay(1_000)
+        q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_START.toByte(), t))
+        if (withTimeoutOrNull(3_000) { sess.started.await() } != null) return true
+        L.w("badge: mic did not start after retry")
+        q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t))
+        return false
+    }
+
+    /**
+     * One badge mic session with silence detection off, for meetings: [onPcm] gets each chunk as it
+     * arrives with the wall-clock ms of its first sample. Ends after [maxMs] or when the badge stops.
+     * The badge's chat screen stays open on status 1 ("listening"). Returns false if the mic didn't start.
+     */
+    suspend fun stream(maxMs: Long, onPcm: (pcm: ShortArray, startWallMs: Long) -> Unit, aiType: Int = AI_TYPE): Boolean = ops.withLock {
+        val q = qx
+        if (!_ready.value || q == null) return@withLock false
+        val t = aiType.toByte()
+        val sess = Session().also { session = it }
+        try {
+            if (!startMic(q, t, aiType, sess)) return@withLock false
+            q.send(Qx.CHAT_OPST, byteArrayOf(1)) // badge UI: listening
+            val t0 = System.currentTimeMillis()
+            while (System.currentTimeMillis() - t0 < maxMs) {
+                if (sess.ended.isCompleted) { L.i("badge: mic stopped by the badge"); break }
+                val chunk = withTimeoutOrNull(500) { sess.pcm.receive() } ?: continue
+                onPcm(chunk, System.currentTimeMillis() - chunk.size / 16L)
+            }
+            q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t))
+            withTimeoutOrNull(3_000) { sess.ended.await() }
+            q.send(Qx.CHAT_OPST, byteArrayOf(1))
+            true
+        } finally {
+            if (sess.started.isCompleted && !sess.ended.isCompleted) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    runCatching { q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t)) }
+                }
+            }
+            sess.opus?.let { runCatching { it.stopDecodeStream(); it.release() } }
+            session = null
+        }
+    }
+
     /**
      * Records one utterance from the badge mic: opens the badge's chat screen (which leaves
      * camera mode), starts the mic, stops at end of speech. Returns raw PCM (empty if nobody
      * spoke), or null if the mic could not be started.
      */
-    suspend fun record(noSpeechTimeoutMs: Long, maxMs: Long = 20_000, aiType: Int = AI_TYPE): ShortArray? = ops.withLock {
+    suspend fun record(noSpeechTimeoutMs: Long, maxMs: Long = 20_000, aiType: Int = AI_TYPE, silenceMs: Long = 1_000): ShortArray? = ops.withLock {
         val q = qx
         if (!_ready.value || q == null) return@withLock null
         val t = aiType.toByte()
@@ -623,26 +675,11 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
             if (adopted != null) {
                 L.i("badge: using the recording the badge started")
                 chatOpen = true
-            } else {
-            if (!chatOpen) setChatLocked(q, true, aiType)
-            resetRecorderIfBusy(q, t)
-            q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_START.toByte(), t))
-            if (withTimeoutOrNull(3_000) { sess.started.await() } == null) {
-                // The badge may still be recording from an earlier, aborted turn: then it streams audio
-                // but sends no new "speech start". Stop it and start again once.
-                L.w("badge: mic did not start, stopping the badge mic and retrying")
-                q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t))
-                delay(1_000)
-                q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_START.toByte(), t))
-                if (withTimeoutOrNull(3_000) { sess.started.await() } == null) {
-                    L.w("badge: mic did not start after retry")
-                    q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t))
-                    return@withLock null
-                }
-            }
+            } else if (!startMic(q, t, aiType, sess)) {
+                return@withLock null
             }
             q.send(Qx.CHAT_OPST, byteArrayOf(1)) // badge UI: listening
-            val eos = EndOfSpeech(noSpeechTimeoutMs, silenceMs = 1_000, maxMs = maxMs)
+            val eos = EndOfSpeech(noSpeechTimeoutMs, silenceMs = silenceMs, maxMs = maxMs)
             val chunks = ArrayList<ShortArray>()
             var result = EndOfSpeech.Result.LISTENING
             val t0 = System.currentTimeMillis()
