@@ -20,3 +20,6 @@ app/src/main/assets/whisper/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Native build output (CMake/NDK)
+app/.cxx/
