@@ -37,11 +37,12 @@ class EndOfSpeech(
         val threshold = (if (noiseDb.isNaN()) -85.0 else noiseDb) + aboveNoiseDb
         if (db > threshold) {
             speechMs += ms
-            if (speechMs >= 100) heardSpeech = true
+            // A click (e.g. the badge speaker connecting, ~180 ms) is not speech; words with short gaps add up.
+            if (speechMs >= MIN_SPEECH_MS) heardSpeech = true
             quietMs = 0
         } else {
             quietMs += ms
-            if (!heardSpeech) speechMs = 0
+            if (!heardSpeech && quietMs >= RESET_AFTER_QUIET_MS) speechMs = 0
         }
         return state()
     }
@@ -55,6 +56,11 @@ class EndOfSpeech(
     }
 
     val sawSpeech: Boolean get() = heardSpeech
+
+    private companion object {
+        const val MIN_SPEECH_MS = 400L
+        const val RESET_AFTER_QUIET_MS = 300L
+    }
 
     private fun dbfs(pcm: ShortArray): Double {
         var sum = 0.0
