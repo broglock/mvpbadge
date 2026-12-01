@@ -254,7 +254,7 @@ Upload entry points: `sp/t5.java` (single image), `sp/a7.java` + `sp/g7.java` (v
 | Firmware version | `0x28` | 28 ASCII bytes: pact 3 + fw 10 + UI 5 + date 10 (`versionReturnParse`) |
 | Capability bitmap | `0x0C` | `FunctionReturn`; app tests bits (71 = AI chat, 47 = camera) via `oo/y0.h` |
 | AI config | `0x8E {0,n}` | sub 0 `AIFunctionReturn` (provider, supports chat/record/interpretation…); sub 1 `AIAudioConfigReturn` (way, encodingType, sampleRate, frameSize, frameCount) |
-| Battery | `0x29 {mask}` (`command_a2d_requestData`; init uses 191, `t4()` uses 2) | `0x27 {status, percent}` (`batteryReturnParse` → `fo/r.java` `V0`) |
+| Battery | `0x29 {mask}` (`command_a2d_requestData`; init uses 191, `t4()` uses 2) | `0x27 {status, percent}` (`batteryReturnParse` → `fo/r.java` `V0`). **Tested on the E87 (2026-12-01): only mask bit `0x80` brings `0x27`;** mask 2 returns just `0x21 {00 02}`/`{01 02}` (sync start/end) with no data. Every request is wrapped in `0x21 {00 mask}` ... `0x21 {01 mask}`. Mask `01` also returns `0x22`, mask `04` returns `0x24` (meaning unknown) |
 | JieLi TargetInfo | RCSP `0x03` (SDK-internal) | `TargetInfoResponse`: name, sdkType, vid/pid/uid, battery, volume/maxVol, edrAddr, MTU, capability flags. Not read by the app |
 
 ### 4.6 Other QX commands (for reference)
