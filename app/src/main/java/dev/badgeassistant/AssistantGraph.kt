@@ -61,6 +61,8 @@ class AssistantGraph private constructor(context: Context) {
     val keys = KeystoreApiKeyStore(context)
     val voice = AndroidVoice(context)
     val badgeAsr = PcmRecognizer(context)
+    /** Continuous two-mic listening for meetings and talk recordings. */
+    val liveRecorder = dev.badgeassistant.listen.TwoMicRecorder(realBadge, badgeAsr, scope)
     private val ears = BadgeEars(realBadge, fallback = AndroidEars(context), recognizer = badgeAsr, mode = badgeMode.mode)
     private val wake = VoskWakeWords(context)
     private val brain = ClaudeBrain(apiKey = { keys.get() })
