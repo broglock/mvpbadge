@@ -81,6 +81,20 @@ class LiveControllerRecordingTest {
         assertTrue(job.isCompleted)
     }
 
+    // Device, 2026-12-01: a pause after "LiLi" made two lines, "Lily" and "Stop recording."
+    @Test fun stopSplitAcrossTwoLinesStillStops() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo)
+        val job = launch { c.record() }
+        runCurrent()
+        rec.say(Speaker.TALK, "thank you everyone"); advanceTimeBy(2_000)
+        rec.say(Speaker.TALK, "Lily", lengthMs = 500); advanceTimeBy(2_000)
+        rec.say(Speaker.TALK, "Stop recording."); advanceTimeBy(2_000)
+        advanceUntilIdle()
+        assertTrue(job.isCompleted)
+        assertEquals(listOf("thank you everyone"), repo.memory.value.recordings.single().raw.map { it.text })
+    }
+
     @Test fun presenterSayingStopRecordingDoesNotStop() = runTest {
         val repo = InMemoryRepo()
         val (c, rec, _) = controller(repo)

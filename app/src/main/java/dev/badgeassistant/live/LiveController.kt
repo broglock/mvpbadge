@@ -142,8 +142,20 @@ class LiveController(
 
         var spokenStop = false
         vibrate(1)
+        var previous: Segment? = null
         val collector = collect(recorder.start(LiveMode.TALK, audio)) { seg ->
             if (CommandMatcher.stopRecordingInTranscript(seg.text)) { spokenStop = true; return@collect }
+            // A pause after the wake word splits the command into two lines: "Lily" then "Stop recording."
+            val prev = previous
+            if (prev != null && seg.startMs - prev.endMs < SPLIT_COMMAND_GAP_MS &&
+                CommandMatcher.stopRecordingInTranscript(prev.text + " " + seg.text)
+            ) {
+                spokenStop = true
+                _live.value = _live.value?.let { it.copy(segments = it.segments - prev) }
+                saveRecording(id) { it.copy(raw = it.raw - prev) }
+                return@collect
+            }
+            previous = seg
             _live.value = _live.value?.let { it.copy(segments = it.segments + seg) }
             saveRecording(id) { it.copy(raw = it.raw + seg, endMs = maxOf(it.endMs, seg.endMs)) }
         }
@@ -339,6 +351,7 @@ class LiveController(
     private companion object {
         const val TICK_MS = 1_000L
         const val STOP_POLL_MS = 200L
+        const val SPLIT_COMMAND_GAP_MS = 5_000L
         const val DRAIN_MS = 15_000L
         const val ANSWER_TIMEOUT_MS = 6_000L
         const val STORAGE_CHECK_MS = 60_000L
