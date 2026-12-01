@@ -207,6 +207,14 @@ class TwoMicRecorder(
             val speaker = if (mode == LiveMode.TALK) Speaker.TALK else t.speaker
             // The owner's words are clearer on the badge mic, but only if it really covered the turn.
             val useBadgeSlice = speaker == Speaker.OWNER && TurnSplitter.coverage(bf, t.startFrame, t.endFrame) >= 0.9f
+            if (bf != null) {
+                // tuning data: how far each mic rose above its own background during this turn
+                val pRise = (t.startFrame..t.endFrame).map { pf[it] }.sorted().let { it[it.size / 2] } - floorOf(pf)
+                val bVals = (t.startFrame..t.endFrame).map { bf[it] }.filter { !it.isNaN() }.sorted()
+                val bFloor = bf.filter { !it.isNaN() }.sorted().let { if (it.isEmpty()) Float.NaN else it[it.size / 10] }
+                val bRise = if (bVals.isEmpty()) Float.NaN else bVals[bVals.size / 2] - bFloor
+                L.i("live: turn ${t.startFrame}-${t.endFrame} $speaker phoneRise=%.1f badgeRise=%.1f cover=%.2f".format(pRise, bRise, TurnSplitter.coverage(bf, t.startFrame, t.endFrame)))
+            }
             val pcm = if (useBadgeSlice) snap.badge.copyOfRange(s, e) else p.copyOfRange(s, e)
             val text = runCatching { asr.recognize(pcm) }.getOrNull()?.trim()
             if (!text.isNullOrBlank()) {

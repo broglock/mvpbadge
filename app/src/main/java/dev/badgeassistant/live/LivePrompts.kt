@@ -40,9 +40,12 @@ object LivePrompts {
             "Reply with JSON only, in this form: {\"note\":\"who $personName is: company, role, what was talked about, " +
             "things to follow up on (merge in the existing note)\",\"summary\":\"one line\"," +
             "\"detail\":\"company or topic that tells this $personName apart, or null\"," +
+            "\"speakers\":[\"you or them, one per numbered transcript line, in order\"]," +
             "\"corrections\":[{\"heard\":\"misrecognised words exactly as in the transcript\",\"fix\":\"what was meant\"}]}. " +
-            "Only list corrections you are confident about."
-        val user = "Existing note: ${existingNote?.ifBlank { "none" } ?: "none"}\nTranscript:\n" + dialog(personName, raw)
+            "Only list corrections you are confident about. The speaker labels in the transcript are guesses from mic " +
+            "loudness; decide each line's speaker from what is said."
+        val numbered = raw.mapIndexed { i, seg -> "${i + 1}. " + dialog(personName, listOf(seg)) }.joinToString("\n")
+        val user = "Existing note: ${existingNote?.ifBlank { "none" } ?: "none"}\nTranscript:\n" + numbered
         return system to user
     }
 
@@ -57,7 +60,12 @@ object LivePrompts {
             val heard = c.str("heard")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             heard to (c.str("fix") ?: return@mapNotNull null)
         }.orEmpty()
-        val cleaned = raw.map { seg -> seg.copy(text = fixes.fold(seg.text) { t, (heard, fix) -> t.replace(heard, fix) }) }
+        val speakers = o.getAsJsonArray("speakers")?.map { el -> el.takeIf { it.isJsonPrimitive }?.asString?.lowercase() }
+            ?.takeIf { it.size == raw.size }
+        val cleaned = raw.mapIndexed { i, seg ->
+            val who = when (speakers?.get(i)) { "you" -> Speaker.OWNER; "them" -> Speaker.OTHER; else -> seg.speaker }
+            seg.copy(speaker = who, text = fixes.fold(seg.text) { t, (heard, fix) -> t.replace(heard, fix) })
+        }
         return MeetingResult(cleaned, note, o.str("summary").orEmpty(), o.str("detail")?.takeIf { it.isNotBlank() && it != "null" })
     }
 

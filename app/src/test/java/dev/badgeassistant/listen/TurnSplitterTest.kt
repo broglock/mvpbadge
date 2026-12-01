@@ -69,6 +69,13 @@ class TurnSplitterTest {
         assertEquals(listOf(TurnSpan(40, 80, Speaker.UNCLEAR)), turns)
     }
 
+    // Device tests 2026-12-01: the owner rose 15-27 dB on the badge, the other person 13-17.5 dB.
+    // Only clear cases get a live label; the rest are UNCLEAR and Claude labels them afterwards.
+    @Test fun inBetweenBadgeRiseIsUnclear() {
+        val turns = TurnSplitter.split(phone(120, Triple(40, 80, -50f)), badge(120, Triple(40, 80, -67f))) // badge +16 dB
+        assertEquals(listOf(TurnSpan(40, 80, Speaker.UNCLEAR)), turns)
+    }
+
     @Test fun noBadgeIsUnclear() {
         val turns = TurnSplitter.split(phone(100, Triple(10, 30, -50f)), null)
         assertEquals(listOf(TurnSpan(10, 30, Speaker.UNCLEAR)), turns)

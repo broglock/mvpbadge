@@ -336,6 +336,21 @@ class LiveControllerMeetingTest {
         assertEquals(Speaker.OTHER, m.cleaned!!.single().speaker)
     }
 
+    // Claude sets the final speaker of every line (badge loudness alone is not reliable)
+    @Test fun summaryLabelsSpeakers() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        brain.replies += """{"note":"n","summary":"s","detail":null,"speakers":["you","them"],"corrections":[]}"""
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.say(Speaker.UNCLEAR, "Hi, I'm David"); advanceTimeBy(2_000)
+        rec.say(Speaker.UNCLEAR, "I'm John from Contoso"); advanceTimeBy(2_000)
+        c.stop(); advanceUntilIdle(); job.join()
+        val m = repo.memory.value.people.single().meetings.single()
+        assertEquals(listOf(Speaker.OWNER, Speaker.OTHER), m.cleaned!!.map { it.speaker })
+        assertEquals(listOf(Speaker.UNCLEAR, Speaker.UNCLEAR), m.raw.map { it.speaker }) // raw kept as heard
+    }
+
     @Test fun ownVoiceIsLeftOutOfTheTranscript() = runTest {
         val repo = InMemoryRepo()
         val voice = FakeVoice(speakMs = 4_000)
