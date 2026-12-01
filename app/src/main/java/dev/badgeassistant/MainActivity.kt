@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private var showSettings by mutableStateOf(false)
     private var showSounds by mutableStateOf(false)
     private var showScan by mutableStateOf(false)
+    private var showPeople by mutableStateOf(false)
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -54,7 +55,8 @@ class MainActivity : ComponentActivity() {
                     val inset = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
                     val style by graph.homeStyle.style.collectAsState()
                     // dark status-bar icons over the two light styles, light icons everywhere else
-                    val lightBars = !showSounds && !showSettings && !showScan && style.light
+                    val live by graph.liveController.live.collectAsState()
+                    val lightBars = live == null && !showSounds && !showSettings && !showScan && !showPeople && style.light
                     val view = LocalView.current
                     SideEffect {
                         WindowCompat.getInsetsController(window, view).apply {
@@ -62,7 +64,19 @@ class MainActivity : ComponentActivity() {
                             isAppearanceLightNavigationBars = lightBars
                         }
                     }
-                    if (showScan) {
+                    val current = live
+                    if (current != null) {
+                        // A meeting or recording takes over the screen until it ends, then the previous screen returns.
+                        val detail = if (current.kind == dev.badgeassistant.listen.LiveMode.MEETING)
+                            graph.memoryStore.memory.value.people.lastOrNull { it.name == current.title }?.detail else null
+                        androidx.compose.foundation.layout.Box(Modifier.background(dev.badgeassistant.ui.live.LiveBg).then(inset)) {
+                            dev.badgeassistant.ui.live.LiveScreen(current, detail) { graph.liveController.stop() }
+                        }
+                    } else if (showPeople) {
+                        androidx.compose.foundation.layout.Box(Modifier.background(dev.badgeassistant.ui.live.LiveBg).then(inset)) {
+                            dev.badgeassistant.ui.people.PeopleScreen(graph.memoryStore, onOpen = { graph.liveController.retryPending() }) { showPeople = false }
+                        }
+                    } else if (showScan) {
                         androidx.compose.runtime.LaunchedEffect(Unit) { graph.proactiveWatch.acknowledge() }
                         androidx.compose.foundation.layout.Box(Modifier.background(androidx.compose.ui.graphics.Color(dev.badgeassistant.scan.RadarPainter.BG)).then(inset)) {
                             dev.badgeassistant.ui.scan.ScanScreen(graph.trackerScan, onStart = { graph.startScan() }, onStop = { graph.stopScan() }) { showScan = false }
@@ -93,6 +107,7 @@ class MainActivity : ComponentActivity() {
                                 onSoundBoard = { showSounds = true },
                                 onSettings = { showSettings = true },
                                 onScan = { showScan = true },
+                                onPeople = { showPeople = true },
                             ),
                         )
                     }

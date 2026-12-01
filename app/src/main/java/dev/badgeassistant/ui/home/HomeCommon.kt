@@ -65,6 +65,7 @@ class HomeActions(
     val onSoundBoard: () -> Unit,
     val onSettings: () -> Unit,
     val onScan: () -> Unit = {},
+    val onPeople: () -> Unit = {},
 )
 
 /** The five looks of the main page, picked in Settings. */

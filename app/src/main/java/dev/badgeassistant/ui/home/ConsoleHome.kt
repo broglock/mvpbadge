@@ -137,6 +137,8 @@ fun ConsoleHome(frames: AvatarFrames, model: HomeModel, actions: HomeActions) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Con.surface)) {
                 NavRow("Tracker scan", if (model.scan != null) "Scanning, ${model.scan.size} devices so far" else "Look for Bluetooth trackers around you", body, muted, actions.onScan)
                 HorizontalDivider(color = Con.line, modifier = Modifier.padding(start = 16.dp))
+                NavRow("People", "People you met and talks you recorded", body, muted, actions.onPeople)
+                HorizontalDivider(color = Con.line, modifier = Modifier.padding(start = 16.dp))
                 NavRow("Sound board", "Play sounds on the badge speaker", body, muted, actions.onSoundBoard)
                 HorizontalDivider(color = Con.line, modifier = Modifier.padding(start = 16.dp))
                 NavRow("Settings", "Persona, badge video, volume, API key", body, muted, actions.onSettings)

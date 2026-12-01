@@ -26,6 +26,21 @@ Design: [docs/design.md](docs/design.md). Badge protocol: [docs/zrun-protocol.md
   - **Cyber:** access granted/denied, threat blocked, red alert, scan, firewall up and more.
   - **Ninja:** shuriken, katana, taiko, koto, shakuhachi, temple bell and more.
 
+### Meet people
+- **Remember who you meet:** with **Settings > Conversations and recordings** on, say "LiLi, meet my friend John". The badge greets John (or, if you've met before, says how long it's been and follows up), then mostly listens.
+- **Two mics, who said what:** the phone mic hears everyone and the badge mic hears mostly you, so the transcript is labelled You / John.
+- **Ends and saves** when you say goodbye to John, press the side button, tap **Stop conversation** on the phone or in the notification, or after a long silence. Claude then writes John's note: company, role, what you talked about, follow-ups.
+- **Same name, different person:** if you already know a John, the badge asks "Is this John from Contoso?".
+- **Live on the phone:** the meeting screen shows the transcript as it comes in.
+
+### Record talks
+- "LiLi, start recording" records a talk or session on the phone mic (the badge keeps showing your avatar, and the phone vibrates instead of speaking). "LiLi, stop recording", the Stop button or the side button ends it.
+- The audio is kept (AAC, about 14 MB an hour), transcribed as it goes, and Claude writes a title, key points and takeaways.
+
+### People screen and recall
+- **People** on the main page lists everyone you met (with notes and every conversation's full transcript) and your recordings (summary, transcript, playback). Edit, delete and copy are all there.
+- **Ask the badge:** "what were the names of the last three people I talked to?", "what did John say about his team?", "what was this morning's talk about?". Memory is stored encrypted on the phone only; only text is sent to Claude.
+
 ### Tracker scan
 - **Passive Bluetooth scan:** listens for trackers (Apple Find My, Tile, Samsung SmartTag, Google Find My Device network) and other devices around you, without connecting to anything.
 - **Radar:** while a scan runs, an animated radar replaces the avatar on the badge and on the phone, with one dot per device (amber trackers, blue other devices, red for a tracker heard for 10+ minutes).

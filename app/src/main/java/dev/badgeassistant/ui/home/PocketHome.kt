@@ -131,7 +131,10 @@ fun PocketHome(frames: AvatarFrames, model: HomeModel, actions: HomeActions) {
                 ChunkyButton("Show avatar on badge", Pk.butter, f, outline, Modifier.fillMaxWidth(0.86f), actions.onShowAvatar)
             }
             Spacer(Modifier.weight(1f))
-            ChunkyButton(if (model.scan != null) "Scanning for trackers" else "Scan for trackers", Color(0xFF8FD9FF), f, outline, Modifier.fillMaxWidth(0.86f), actions.onScan)
+            Row(Modifier.fillMaxWidth(0.86f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                ChunkyButton(if (model.scan != null) "Scanning..." else "Scan", Color(0xFF8FD9FF), f, outline, Modifier.weight(1f), actions.onScan)
+                ChunkyButton("People", Color(0xFFB8F0A8), f, outline, Modifier.weight(1f), actions.onPeople)
+            }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(0.86f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 ChunkyButton("Sound board", Pk.pink, f, outline, Modifier.weight(1f), actions.onSoundBoard)
