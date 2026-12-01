@@ -540,7 +540,13 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         try {
             ops.withLock { } // let a frame push already under way finish
             delay(UPLOAD_SETTLE_MS)
-            val old = ops.withLock { if (_ready.value) files.listMedia() else null } ?: return null
+            if (!_ready.value) return null
+            // A listing right after another one can fail (JieLi browse 16386); after the badge's own
+            // menu "trash" there may be no BAG folder at all. Retry once, then upload anyway: there's
+            // nothing known to delete, and a failed listing must not block putting a video back.
+            val old = ops.withLock { files.listMedia() }
+                ?: run { delay(1_000); ops.withLock { files.listMedia() } }
+                ?: emptyList<com.jieli.jl_filebrowse.bean.FileStruct>().also { L.w("badge: media folder unreadable, uploading without deleting") }
             L.i("badge: media folder has ${old.map { it.name }}")
             val deleted = ops.withLock { files.delete(old) }
             L.i("badge: deleted $deleted of ${old.size}")
