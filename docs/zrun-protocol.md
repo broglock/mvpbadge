@@ -906,3 +906,13 @@ conversation. The badge also echoes `0xE0 {06}` after the app's own close, which
   - "Show avatar on badge" in the app, or a wake word, unparks it;
   - any event the badge starts by itself while parked would unpark it too, but none has been
     seen.
+
+## 18. Long badge mic sessions (2026-12-01)
+
+- A badge mic session started with QX `0xE3 {0x11, aiType}` and left running (no silence stop) delivers
+  continuous OPUS audio, but the badge ends it by itself after about **30 s** (it sends the RCSP
+  speech-stop). 20 s and 30 s sessions arrived complete (19.8 s, 30.8 s of audio).
+- Restarting takes about 2 s (the stream starts that long after the request), so continuous listening
+  on the badge mic has a short gap every 30 s. The phone mic has no such gap.
+- At low battery (seen at 15%) the badge acknowledges `0xE3 {0x11}` but never starts the mic.
+

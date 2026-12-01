@@ -251,7 +251,7 @@ class TwoMicRecorder(
         const val FRAME = SR * Levels.FRAME_MS / 1000
         const val PAD_FRAMES = 2                 // 200 ms either side of a turn
         const val PROCESS_EVERY_MS = 2_000L
-        const val BADGE_SESSION_MS = 60_000L
+        const val BADGE_SESSION_MS = 30_000L        // the E87 stops a mic session itself after about 30 s (2026-12-01)
         const val KEEP_QUIET_SAMPLES = SR * 30
         const val TAIL_FRAMES = 50
     }
