@@ -82,6 +82,12 @@ From the companion app (`com.tree.bagibagi` v1.2.2, pulled to
 - No evidence the badge reports touch events to the phone. Button ("key") settings
   exist; whether presses are reported is unknown.
 
+From the owner, 2026-11-29: plugged into the PC over USB, the badge tried to
+mount as a drive (H:) but its battery was at 4%. If it mounts once charged, clips
+can be loaded by copying files, and the drive's existing files show the expected
+format (resolution, codec, naming). Bluetooth is then only needed for live
+control (switching clips, events), not for loading media.
+
 ## Unknowns to settle on day one with the badge
 
 1. Chip family (JieLi or Bluetrum) and exact command bytes. Method: enable
@@ -171,17 +177,23 @@ Avatar sub-approach:
   Security! I'm on a never-ending quest to help others protect their realms
   against the dark shadows of cyber villains. I'm passionate about learning, and
   sharing my knowledge with others! Check out my QR code..."
-- Visual: an animated shield character talks (lip sync from the voice track),
-  then a QR code for https://www.simple-security.ca grows in, flashes three times
-  and pulses for 6 s. Total 22 s.
+- Visual (v3, current): a cyberpunk netrunner (hood, visor, respirator whose LED
+  bars follow the voice) in a neon city. The owner's Microsoft MVP badge pops up
+  on "MVP", flips to a Cybersecurity back face with a live attack graph (attacks
+  blocked by a defense ring), then pins to the chest. A QR code for
+  https://www.simple-security.ca then grows in, flashes three times and pulses
+  for 6 s. Total about 31 s. Voice: `anon_whisper` (owner pick, 2026-11-29: a
+  whisper pitched down with a long echo); other samples in
+  `assets/whoami/voice_options/`. v1 (shield character) files remain in
+  `assets/whoami/`.
 - Same intro for both personas. It speaks as the owner, not as LiLi or Leeroy.
 - Assets in `assets/whoami/`, generator scripts in `tools/whoami/` (see the
   README there).
-- Phase 1 (fake badge): play `whoami_intro.mp4` with sound on the fake badge
-  screen.
-- Real badge: the badge's 3 to 5 s clip limit rules out the full 22 s file.
-  Plan: show `badge_whoami_talk_5s.mp4` (looping) while `whoami_voice.wav` plays
-  through the badge speaker, then switch to `badge_whoami_qr_4s.mp4` (or
+- Phase 1 (fake badge): play `v3/whoami_intro_cyberpunk_anon_whisper.mp4` with sound on the
+  fake badge screen.
+- Real badge: the badge's 3 to 5 s clip limit rules out the full 31 s file.
+  Plan: show `v3/badge_cyberpunk_talk_5s.mp4` (looping) while `v3/whoami_voice_anon_whisper.wav`
+  plays through the badge speaker, then switch to `v3/badge_cyberpunk_qr_4s.mp4` (or
   `badge_whoami_qr_still.png`) when the voice ends. If the badge does accept
   longer clips, upload the full video instead.
 - After the intro the session continues like any reply: back to listening for a

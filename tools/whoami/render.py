@@ -49,6 +49,17 @@ qr.add_data(URL); qr.make(fit=True)
 qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
 qr_img.save(os.path.join(OUT, "qr_simple-security.png"))
 
+MVP = Image.open("mvp_logo.png").convert("RGBA")
+
+def paste_logo(img, x, y, r):
+    r = int(r)
+    if r < 2: return
+    lg = MVP.resize((2 * r, 2 * r), Image.LANCZOS)
+    sh = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).ellipse([x - r, y - r + P(6), x + r, y + r + P(6)], fill=(0, 0, 0, 110))
+    img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(P(6))))
+    img.alpha_composite(lg, (int(x - r), int(y - r)))
+
 # static background: radial navy gradient
 yy, xx = np.mgrid[0:W, 0:W]
 r = np.sqrt((xx - W / 2) ** 2 + (yy - W / 2) ** 2) / (W / 2)
@@ -136,18 +147,11 @@ def draw_guardian(img, tt, mouth, scale=1.0, cx=None, cy=None, banner=0.0):
         d.rounded_rectangle([cx - mw, my - mh * .4, cx + mw, my + mh], radius=int(min(mw, mh)), fill=(20, 12, 40, 255))
         if mh > P(16) * scale:
             d.ellipse([cx - mw * .55, my + mh * .35, cx + mw * .55, my + mh * .95], fill=(235, 90, 110, 255))
-    # MVP banner across the lower shield
-    if banner > 0:
-        b = ease(banner)
-        bw = P(130) * scale * (0.3 + 0.7 * b); bh = P(30) * scale
-        byy = cy + P(105) * scale
-        d.polygon([(cx - bw - P(22) * scale, byy - bh * .2), (cx - bw, byy - bh), (cx - bw, byy + bh), (cx - bw - P(22) * scale, byy + bh * 1.2), (cx - bw + P(6) * scale, byy + bh * .1)], fill=(200, 140, 20, int(255 * b)))
-        d.polygon([(cx + bw + P(22) * scale, byy - bh * .2), (cx + bw, byy - bh), (cx + bw, byy + bh), (cx + bw + P(22) * scale, byy + bh * 1.2), (cx + bw - P(6) * scale, byy + bh * .1)], fill=(200, 140, 20, int(255 * b)))
-        d.rounded_rectangle([cx - bw, byy - bh, cx + bw, byy + bh], radius=int(P(6) * scale), fill=(250, 190, 40, int(255 * b)))
-        if b > 0.6:
-            f = ImageFont.truetype(FONT, int(P(34) * scale))
-            d.text((cx, byy + P(1) * scale), "MVP", font=f, fill=(60, 30, 0, 255), anchor="mm")
     img.alpha_composite(layer)
+    # official MVP logo pinned on the lower right of the shield once it has landed
+    if banner >= 1:
+        paste_logo(img, cx + P(88) * scale, cy + P(98) * scale, P(50) * scale)
+    return cx, cy
 
 def caption(img, text, alpha):
     if alpha <= 0: return
@@ -175,11 +179,22 @@ def frame(i):
     # QR transition starts mid "Check out my QR code..."
     qr_t0 = s4[0] + 0.6
     q = ease((tt - qr_t0) / 0.9)
-    banner = (tt - s1[0] - 1.2) / 0.5 if tt > s1[0] + 1.2 else 0
+    # MVP logo: pops up big as "MVP" is said, holds, then flies to its pin on the shield
+    t_pop = s1[0] + 1.1; t_fly = t_pop + 1.4; t_land = t_fly + 0.6
+    banner = 1 if tt >= t_land else 0
     scale = 1 - 0.62 * q
     gy = P(250) - P(150) * q
     if q < 1:
-        draw_guardian(img, tt, mouth, scale=scale, cy=gy, banner=banner)
+        gcx, gcy = draw_guardian(img, tt, mouth, scale=scale, cy=gy, banner=banner)
+        if t_pop <= tt < t_land:
+            if tt < t_fly:
+                a = (tt - t_pop) / 0.3
+                pop = 1.12 * ease(a) if a < 1 else 1 + 0.12 * max(0, 1 - (a - 1) * 3) + 0.03 * math.sin(tt * 6)
+                paste_logo(img, W / 2, P(250), P(140) * pop)
+            else:
+                f = ease((tt - t_fly) / (t_land - t_fly))
+                px, py = gcx + P(88) * scale, gcy + P(98) * scale
+                paste_logo(img, W / 2 + (px - W / 2) * f, P(250) + (py - P(250)) * f, P(140) + (P(50) * scale - P(140)) * f)
 
     # sparkles while talking about learning and sharing
     if s3[0] <= tt < s4[0] + 0.6:
