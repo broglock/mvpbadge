@@ -916,3 +916,21 @@ conversation. The badge also echoes `0xE0 {06}` after the app's own close, which
   on the badge mic has a short gap every 30 s. The phone mic has no such gap.
 - At low battery (seen at 15%) the badge acknowledges `0xE3 {0x11}` but never starts the mic.
 
+## 19. Touch and swipe on the badge screen (2026-12-01)
+
+Guided test, the owner wearing the badge; every gesture marked in the app log. On each screen:
+swipe left, right, up and down, tap, long-press and double-tap the middle (above the white circle).
+
+| Screen | Swipes | Tap | Long press | Double tap |
+|---|---|---|---|---|
+| Our avatar (camera preview) | nothing | nothing | nothing | nothing |
+| Badge's own video | nothing | nothing | nothing | nothing |
+| Blank (second side press) | nothing | nothing | nothing | nothing |
+
+- No QX or RCSP data reaches the phone for any gesture on these screens. The firmware handles touch itself.
+- The only touch input is the **white circle** the badge draws over the avatar (`0x81 {01}`, starts a turn).
+- Side button: on the avatar it sends `0x81 {02}` (left camera mode); on the video it sends nothing and blanks the screen.
+- The chat screen was not covered by this run (the app's sound board didn't open in time).
+- Found during the test: the reply to the app's own battery request (`0x21` sync wrapper around `0x27`) was
+  taken for a badge press and unparked the badge. Fixed: replies to our requests are ignored (`QxParse.isReplyToUs`).
+

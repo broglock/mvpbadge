@@ -67,4 +67,10 @@ class QxTest {
         assertTrue(f.wantsAck)
         assertEquals(6, f.serial)
     }
+
+    // Device, 2026-12-01: the reply to our own battery request (0x21 sync wrapper, 0x27) unparked the badge.
+    @Test fun repliesToOurOwnRequestsAreNotBadgeEvents() {
+        for (cmd in listOf(0x21, 0x22, 0x24, 0x27, 0xFF, 0xC7, 0x61)) assertTrue("0x%02X".format(cmd), QxParse.isReplyToUs(cmd))
+        for (cmd in listOf(0x81, 0xE0, 0xE1)) assertFalse("0x%02X".format(cmd), QxParse.isReplyToUs(cmd))
+    }
 }

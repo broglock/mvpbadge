@@ -281,7 +281,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     private fun onQxFrame(f: QxFrame) {
         val first = f.payload.firstOrNull()?.toInt()?.and(0xFF)
         // While parked we send nothing, so anything the badge starts itself is the owner's press.
-        if (_parked.value && f.cmd !in QUIET_CMDS) {
+        if (_parked.value && !QxParse.isReplyToUs(f.cmd)) {
             L.i("badge: event while parked: $f")
             unpark("badge event ${"%02X".format(f.cmd)}")
             return
@@ -483,7 +483,6 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         const val SPEAKER_NUDGE_AFTER_MS = 2_500L
         const val BATTERY_MASK: Byte = 0x80.toByte() // tested 2026-12-01: only bit 0x80 brings 0x27
         const val BATTERY_POLL_MS = 5 * 60_000L
-        val QUIET_CMDS = setOf(Qx.RESPONSE, Qx.BADGE_INFO, Qx.BIND_REPLY, Qx.BATTERY)
         const val CAMERA_SETTLE_MS = 1_200L
         const val RECONNECT_FAST_MS = 300L
 
