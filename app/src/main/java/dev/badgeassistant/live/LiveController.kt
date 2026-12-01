@@ -22,6 +22,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** What the phone's live screen shows while a meeting or recording runs. */
@@ -79,6 +81,7 @@ class LiveController(
             }
         }
         recorder.start(LiveMode.MEETING, null)
+        try {
         say(persona, opening(person, known))
 
         var questions = 0
@@ -100,12 +103,17 @@ class LiveController(
                 }
             }
         }
-        recorder.stop()
-        collector.cancel()
-        val end = now()
-        saveMeeting(person.id, meetingId) { it.copy(endMs = maxOf(it.endMs, end)) }
-        repo.update { m -> m.copy(people = m.people.map { if (it.id == person.id) it.copy(lastMetMs = end) else it }) }
-        _live.value = null
+        } finally {
+            // Also when cancelled (e.g. the conversation was ended): the mics go off, the raw stays saved.
+            withContext(NonCancellable) {
+                recorder.stop()
+                collector.cancel()
+                val end = now()
+                saveMeeting(person.id, meetingId) { it.copy(endMs = maxOf(it.endMs, end)) }
+                repo.update { m -> m.copy(people = m.people.map { if (it.id == person.id) it.copy(lastMetMs = end) else it }) }
+                _live.value = null
+            }
+        }
         summariseMeeting(person.id, meetingId)
     }
 
@@ -130,6 +138,7 @@ class LiveController(
         }
         vibrate(1)
         recorder.start(LiveMode.TALK, audio)
+        try {
         var lastStorageCheck = start
         while (!stopRequested && !spokenStop && now() - start < maxRecordingMs) {
             delay(TICK_MS)
@@ -138,12 +147,16 @@ class LiveController(
                 if (freeBytes() < MIN_FREE_BYTES) break
             }
         }
-        recorder.stop()
-        collector.cancel()
-        vibrate(2)
-        val end = now()
-        saveRecording(id) { it.copy(endMs = maxOf(it.endMs, end)) }
-        _live.value = null
+        } finally {
+            withContext(NonCancellable) {
+                recorder.stop()
+                collector.cancel()
+                vibrate(2)
+                val end = now()
+                saveRecording(id) { it.copy(endMs = maxOf(it.endMs, end)) }
+                _live.value = null
+            }
+        }
         summariseRecording(id)
     }
 

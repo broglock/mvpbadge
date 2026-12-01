@@ -28,6 +28,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** The app's single set of parts, shared by the service, the screen and the debug hooks. */
@@ -52,12 +54,6 @@ class AssistantGraph private constructor(context: Context) {
     val conversations = dev.badgeassistant.settings.ConversationsStore(context)
     /** Background tracker scanning; alerts when a high-risk device appears. */
     val proactiveWatch = dev.badgeassistant.scan.ProactiveWatch(context, trackerScan, scope, watchStore)
-    private val badges = MirrorBadgeLink(
-        badge,
-        RealBadgeLink(realBadge, frames, scope, badgeMode.mode, trackerScan.running) { w, h, sweep ->
-            dev.badgeassistant.scan.RadarPainter.badgeFrame(w, h, sweep, trackerScan.sightings.value, System.currentTimeMillis())
-        },
-    )
     val keys = KeystoreApiKeyStore(context)
     val voice = AndroidVoice(context)
     val badgeAsr = PcmRecognizer(context)
@@ -67,7 +63,49 @@ class AssistantGraph private constructor(context: Context) {
     private val wake = VoskWakeWords(context)
     private val brain = ClaudeBrain(apiKey = { keys.get() })
     val intro = FakeBadgeIntroPlayer(context)
-    val conversation = Conversation(badges, ears, brain, voice, keys, scope, log = L::i, intro = intro)
+
+    /** People, meetings and recordings, encrypted on the phone. */
+    val memoryStore = dev.badgeassistant.memory.EncryptedMemoryStore(context, scope)
+    /** Meetings ("meet my friend John") and talk recordings. */
+    val liveController = dev.badgeassistant.live.LiveController(
+        liveRecorder, memoryStore, brain, voice, ears, scope,
+        recordingsDir = java.io.File(context.filesDir, "recordings"),
+        vibrate = { pulses -> vibrate(context, pulses) },
+        freeBytes = { context.filesDir.usableSpace },
+    )
+    private val liveKind = liveController.live
+        .map { it?.kind }
+        .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+    private val badges = MirrorBadgeLink(
+        badge,
+        RealBadgeLink(
+            realBadge, frames, scope, badgeMode.mode, trackerScan.running,
+            radarFrame = { w, h, sweep ->
+                dev.badgeassistant.scan.RadarPainter.badgeFrame(w, h, sweep, trackerScan.sightings.value, System.currentTimeMillis())
+            },
+            live = liveKind,
+        ),
+    )
+
+    val conversation = Conversation(
+        badges, ears, brain, voice, keys, scope, log = L::i, intro = intro,
+        memoryContext = { said ->
+            if (conversations.enabled.value) dev.badgeassistant.memory.MemoryPrompt.context(memoryStore.memory.value, said, System.currentTimeMillis()) else ""
+        },
+        onCommand = { p, command -> handle(p, command) },
+    )
+
+    /** Meet/recording commands, only while "Conversations and recordings" is on. Suspends for the whole meeting or talk. */
+    private suspend fun handle(p: Persona, command: dev.badgeassistant.core.Command): Boolean {
+        if (!conversations.enabled.value) return false
+        return when (command) {
+            is dev.badgeassistant.core.Command.Meet -> { liveController.meet(p, command.name); true }
+            dev.badgeassistant.core.Command.StartRecording -> { liveController.record(); true }
+            dev.badgeassistant.core.Command.StopRecording ->
+                if (liveController.live.value?.kind == dev.badgeassistant.listen.LiveMode.TALK) { liveController.stop(); true } else false
+        }
+    }
 
     // Remember the persona (switched in Settings or by wake word) across app restarts.
     private val personaPrefs = context.getSharedPreferences("persona", Context.MODE_PRIVATE)
@@ -120,6 +158,13 @@ class AssistantGraph private constructor(context: Context) {
             // A tap starts a conversation, or ends the one in progress.
             launch {
                 badges.events.filterIsInstance<BadgeEvent.Tap>().collect {
+                    // A side press during a meeting or recording ends and saves it (never discards it).
+                    if (liveController.live.value != null) {
+                        L.i("tap: ending the meeting/recording")
+                        liveController.stop()
+                        realBadge.unpark("side button ended a meeting") // the press also parked the badge; bring the avatar back
+                        return@collect
+                    }
                     if (conversation.state.value == AvatarState.IDLE) trigger()
                     else { L.i("tap: ending the conversation"); conversation.cancel() }
                 }
@@ -132,6 +177,8 @@ class AssistantGraph private constructor(context: Context) {
             }
             // After the wake-word recognizer has unpacked the shared Vosk model.
             launch { kotlinx.coroutines.delay(5_000); badgeAsr.warmUp() }
+            // Meetings or talks whose summary failed earlier (offline, API error) get another try.
+            launch { kotlinx.coroutines.delay(15_000); runCatching { liveController.retryPending() } }
             launch {
                 conversation.state.collect { s -> if (s == AvatarState.IDLE) wake.resume() else wake.pause() }
             }
@@ -168,6 +215,13 @@ class AssistantGraph private constructor(context: Context) {
 
     fun say(text: String) {
         scope.launch { voice.speak(conversation.persona.value, text) }
+    }
+
+    private fun vibrate(context: Context, pulses: Int) {
+        val v = context.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator ?: return
+        val effect = if (pulses <= 1) android.os.VibrationEffect.createOneShot(120, android.os.VibrationEffect.DEFAULT_AMPLITUDE)
+        else android.os.VibrationEffect.createWaveform(longArrayOf(0, 120, 120, 120), -1)
+        runCatching { v.vibrate(effect) }
     }
 
     companion object {

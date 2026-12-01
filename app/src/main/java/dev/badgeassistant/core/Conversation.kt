@@ -28,6 +28,8 @@ class Conversation(
     private val intro: IntroPlayer? = null,
     /** Memory context for the prompt, given what the owner just said; blank for none. */
     private val memoryContext: (utterance: String) -> String = { "" },
+    /** Meet/recording commands; returns true when it handled one (the session then ends). */
+    private val onCommand: suspend (Persona, Command) -> Boolean = { _, _ -> false },
 ) {
     private val _state = MutableStateFlow(AvatarState.IDLE)
     val state: StateFlow<AvatarState> = _state.asStateFlow()
@@ -92,6 +94,12 @@ class Conversation(
                     history += Turn(Role.USER, text)
                     history += Turn(Role.ASSISTANT, Intro.TRANSCRIPT)
                     continue
+                }
+
+                val command = CommandMatcher.match(text)
+                if (command != null && onCommand(p, command)) {
+                    log("command handled: $command")
+                    break
                 }
 
                 if (keys.get().isNullOrBlank()) {

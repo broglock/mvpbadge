@@ -6,6 +6,7 @@ import dev.badgeassistant.core.AvatarState
 import dev.badgeassistant.core.BadgeEvent
 import dev.badgeassistant.core.BadgeLink
 import dev.badgeassistant.core.Persona
+import dev.badgeassistant.listen.LiveMode
 import dev.badgeassistant.settings.BadgeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -36,6 +37,11 @@ class RealBadgeLink(
     private val radarOn: StateFlow<Boolean> = MutableStateFlow(false),
     /** One radar frame (JPEG) for the badge at the given size and sweep angle. */
     private val radarFrame: (w: Int, h: Int, sweepDeg: Float) -> ByteArray = { _, _, _ -> ByteArray(0) },
+    /**
+     * A meeting or talk recording in progress. MEETING keeps the badge's chat screen open on
+     * "listening" (its mic and speaker only work there) and shows no text; TALK leaves the avatar up.
+     */
+    private val live: StateFlow<LiveMode?> = MutableStateFlow(null),
 ) : BadgeLink {
     override val connected: StateFlow<Boolean> = badge.ready
     override val events: Flow<BadgeEvent> = badge.events
@@ -43,10 +49,12 @@ class RealBadgeLink(
     // Start with the idle face so the badge shows the avatar as soon as it connects.
     private val wanted = MutableStateFlow(Persona.DEFAULT to AvatarState.IDLE)
 
-    private data class Snapshot(val persona: Persona, val state: AvatarState, val redraw: Int, val mode: BadgeMode, val radar: Boolean)
+    private data class Snapshot(val persona: Persona, val state: AvatarState, val redraw: Int, val mode: BadgeMode, val radar: Boolean, val live: LiveMode?)
 
-    private fun snapshot() = Snapshot(wanted.value.first, wanted.value.second, badge.redraw.value, mode.value, radarOn.value)
-    private val changes = combine(wanted, badge.redraw, mode, radarOn) { w, r, m, rad -> Snapshot(w.first, w.second, r, m, rad) }
+    // During a talk recording the conversation stays busy, but the badge shows the idle avatar.
+    private fun shownState(state: AvatarState, l: LiveMode?) = if (l == LiveMode.TALK) AvatarState.IDLE else state
+    private fun snapshot() = Snapshot(wanted.value.first, shownState(wanted.value.second, live.value), badge.redraw.value, mode.value, radarOn.value, live.value)
+    private val changes = combine(wanted, badge.redraw, mode, radarOn, live) { w, r, m, rad, l -> Snapshot(w.first, shownState(w.second, l), r, m, rad, l) }
     private var sweep = 0f
 
     init {
@@ -80,6 +88,15 @@ class RealBadgeLink(
                 continue
             }
             val s = snapshot()
+            if (s.live == LiveMode.MEETING) {
+                if (shown != s) {
+                    badge.chatScreen(true)
+                    badge.chatStatus(1) // "listening"; the meeting's text is not shown on the badge
+                    shown = s
+                }
+                waitForChange(s, Long.MAX_VALUE)
+                continue
+            }
             if (s.radar && s.state == AvatarState.IDLE) {
                 // Tracker scan: the radar replaces the idle avatar; each push advances the sweep.
                 val stillWanted = { radarOn.value && wanted.value.second == AvatarState.IDLE && !badge.uploading.value && !badge.soundBoard.value && !badge.parked.value }
@@ -123,7 +140,7 @@ class RealBadgeLink(
     /** Pushes a frame for scene [s], unless the conversation has moved on by the time the badge is free. */
     private suspend fun push(jpeg: ByteArray, s: Snapshot) {
         val stillWanted = {
-            !badge.uploading.value && !badge.soundBoard.value && !(badge.parked.value && wanted.value.second == AvatarState.IDLE) && snapshot().let { now -> avatarFor(now) && now.state == s.state && now.persona == s.persona }
+            !badge.uploading.value && !badge.soundBoard.value && live.value != LiveMode.MEETING && !(badge.parked.value && wanted.value.second == AvatarState.IDLE) && snapshot().let { now -> avatarFor(now) && now.state == s.state && now.persona == s.persona }
         }
         if (badge.isChatOpen) badge.chatScreen(false, stillWanted = stillWanted)
         badge.showFrame(jpeg, stillWanted = stillWanted)
@@ -131,7 +148,7 @@ class RealBadgeLink(
 
     private suspend fun waitForChange(s: Snapshot, timeoutMs: Long) {
         withTimeoutOrNull(timeoutMs) {
-            changes.first { it.persona != s.persona || it.state != s.state || it.redraw != s.redraw || it.mode != s.mode || it.radar != s.radar }
+            changes.first { it.persona != s.persona || it.state != s.state || it.redraw != s.redraw || it.mode != s.mode || it.radar != s.radar || it.live != s.live }
         }
     }
 
@@ -161,13 +178,13 @@ class RealBadgeLink(
     }
 
     override suspend fun heard(text: String) {
-        if (!badge.ready.value || mode.value == BadgeMode.AVATAR) return
+        if (!badge.ready.value || mode.value == BadgeMode.AVATAR || live.value != null) return
         badge.chatStatus(5)
         badge.chatQuestion(text)
     }
 
     override suspend fun saying(sentence: String) {
-        if (!badge.ready.value || mode.value == BadgeMode.AVATAR) return
+        if (!badge.ready.value || mode.value == BadgeMode.AVATAR || live.value != null) return
         badge.chatStatus(7)
         badge.chatAnswer(sentence)
         if (!badge.a2dp.value) {

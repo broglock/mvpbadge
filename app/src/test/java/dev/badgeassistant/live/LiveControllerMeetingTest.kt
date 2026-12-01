@@ -182,6 +182,20 @@ class LiveControllerMeetingTest {
         assertEquals(1 + 2, voice.spoken.size) // opening + exactly two questions
     }
 
+    @Test fun cancelledMeetingStopsRecorderAndKeepsRaw() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.say(Speaker.OTHER, "hello"); advanceTimeBy(2_000)
+        job.cancel(); advanceUntilIdle()
+        assertTrue(rec.stopped)
+        assertNull(c.live.value)
+        val m = repo.memory.value.people.single().meetings.single()
+        assertEquals(1, m.raw.size)
+        assertTrue(m.pendingSummary)
+    }
+
     @Test fun ownVoiceIsLeftOutOfTheTranscript() = runTest {
         val repo = InMemoryRepo()
         val voice = FakeVoice(speakMs = 4_000)

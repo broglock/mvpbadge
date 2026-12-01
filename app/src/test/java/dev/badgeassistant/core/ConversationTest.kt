@@ -92,13 +92,31 @@ class ConversationTest {
     private val badge = RecordingBadge(voice)
     private val intro = RecordingIntroPlayer()
 
-    private fun TestScope.conversation(ears: Ears, key: String? = "sk", memoryContext: (String) -> String = { "" }) =
+    private fun TestScope.conversation(
+        ears: Ears, key: String? = "sk", memoryContext: (String) -> String = { "" },
+        onCommand: suspend (Persona, Command) -> Boolean = { _, _ -> false },
+    ) =
         Conversation(
             badge, ears, brain, voice, FixedKeys(key),
             CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()),
             intro = intro,
             memoryContext = memoryContext,
+            onCommand = onCommand,
         )
+
+    @Test fun handsCommandsToOnCommand() = runTest {
+        val got = mutableListOf<Command>()
+        val c = conversation(ScriptedEars(Heard.Text("meet my friend John"), Heard.Nothing), onCommand = { _, cmd -> got += cmd; true })
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf<Command>(Command.Meet("John")), got)
+        assertEquals(0, brain.calls.size)
+    }
+
+    @Test fun unhandledCommandGoesToTheBrain() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("meet my friend John"), Heard.Nothing), onCommand = { _, _ -> false })
+        c.trigger(); advanceUntilIdle()
+        assertEquals(1, brain.calls.size)
+    }
 
     @Test fun passesMemoryContextToBrain() = runTest {
         val c = conversation(ScriptedEars(Heard.Text("hello"), Heard.Nothing), memoryContext = { "MEMORY:$it" })
