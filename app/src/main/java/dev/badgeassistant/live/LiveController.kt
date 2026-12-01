@@ -13,6 +13,7 @@ import dev.badgeassistant.memory.Meeting
 import dev.badgeassistant.memory.MemoryRepo
 import dev.badgeassistant.memory.NameMatch
 import dev.badgeassistant.memory.Person
+import dev.badgeassistant.memory.Recording
 import dev.badgeassistant.memory.Segment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -44,6 +45,9 @@ class LiveController(
     private val endSilenceMs: Long = 90_000,
     private val maxQuestions: Int = 2,
     private val recordingsDir: File = File("recordings"),
+    private val vibrate: (pulses: Int) -> Unit = {},
+    private val freeBytes: () -> Long = { Long.MAX_VALUE },
+    private val maxRecordingMs: Long = 3 * 3_600_000L,
 ) {
     private val _live = MutableStateFlow<Live?>(null)
     val live: StateFlow<Live?> = _live
@@ -105,9 +109,67 @@ class LiveController(
         summariseMeeting(person.id, meetingId)
     }
 
-    /** Summarises every meeting (and recording) still marked pending. */
+    /** Records a talk on the phone mic until "LiLi, stop recording", [stop], the length limit or low storage. */
+    suspend fun record() = coroutineScope {
+        stopRequested = false
+        val start = now()
+        val id = newId()
+        recordingsDir.mkdirs()
+        val audio = File(recordingsDir, "$id.m4a")
+        val title = "Recording " + java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.US).format(java.util.Date(start))
+        repo.update { it.copy(recordings = it.recordings + Recording(id, title, start, start, audio.path, emptyList(), null, emptyList(), emptyList())) }
+        _live.value = Live(LiveMode.TALK, "Recording", start, emptyList())
+
+        var spokenStop = false
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            recorder.segments.collect { seg ->
+                if (CommandMatcher.stopRecordingInTranscript(seg.text)) { spokenStop = true; return@collect }
+                _live.value = _live.value?.let { it.copy(segments = it.segments + seg) }
+                saveRecording(id) { it.copy(raw = it.raw + seg, endMs = maxOf(it.endMs, seg.endMs)) }
+            }
+        }
+        vibrate(1)
+        recorder.start(LiveMode.TALK, audio)
+        var lastStorageCheck = start
+        while (!stopRequested && !spokenStop && now() - start < maxRecordingMs) {
+            delay(TICK_MS)
+            if (now() - lastStorageCheck >= STORAGE_CHECK_MS) {
+                lastStorageCheck = now()
+                if (freeBytes() < MIN_FREE_BYTES) break
+            }
+        }
+        recorder.stop()
+        collector.cancel()
+        vibrate(2)
+        val end = now()
+        saveRecording(id) { it.copy(endMs = maxOf(it.endMs, end)) }
+        _live.value = null
+        summariseRecording(id)
+    }
+
+    /** Summarises every meeting and recording still marked pending. */
     suspend fun retryPending() {
         repo.memory.value.people.forEach { p -> p.meetings.filter { it.pendingSummary }.forEach { summariseMeeting(p.id, it.id) } }
+        repo.memory.value.recordings.filter { it.pendingSummary }.forEach { summariseRecording(it.id) }
+    }
+
+    private suspend fun summariseRecording(id: String) {
+        val r = repo.memory.value.recordings.firstOrNull { it.id == id } ?: return
+        if (r.raw.isEmpty()) { saveRecording(id) { it.copy(pendingSummary = false) }; return }
+        val (system, user) = LivePrompts.recordingSummary(r.raw)
+        val result = try {
+            LivePrompts.parseRecording(brain.complete(system, user, 4096))
+        } catch (e: BrainError) {
+            null
+        } ?: return // stays pending; retried later
+        saveRecording(id) {
+            it.copy(title = result.title.ifBlank { it.title }, summary = result.summary, keyPoints = result.keyPoints,
+                takeaways = result.takeaways, pendingSummary = false)
+        }
+    }
+
+    private fun saveRecording(id: String, change: (Recording) -> Recording) {
+        repo.update { m -> m.copy(recordings = m.recordings.map { if (it.id == id) change(it) else it }) }
     }
 
     // ---------- people ----------
@@ -203,6 +265,8 @@ class LiveController(
 
     private companion object {
         const val TICK_MS = 1_000L
+        const val STORAGE_CHECK_MS = 60_000L
+        const val MIN_FREE_BYTES = 200L * 1024 * 1024
         const val ANSWER_TIMEOUT_MS = 6_000L
         val YES_WORDS = setOf("yes", "yeah", "yep", "yup", "correct", "right", "sure", "exactly", "indeed")
         val NO_WORDS = setOf("no", "nope", "nah", "not", "different", "another", "else")

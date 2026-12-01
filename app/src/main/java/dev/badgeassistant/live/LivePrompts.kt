@@ -60,6 +60,23 @@ object LivePrompts {
         return MeetingResult(cleaned, note, o.str("summary").orEmpty(), o.str("detail")?.takeIf { it.isNotBlank() && it != "null" })
     }
 
+    /** (system, user) for a talk's title, key points and takeaways. */
+    fun recordingSummary(raw: List<Segment>): Pair<String, String> {
+        val system = "You summarise the speech-recognition transcript of a talk or session the owner attended. " +
+            "Fix obvious recognition errors in your reading but do not invent anything. Reply with JSON only, in this form: " +
+            "{\"title\":\"short title of the talk\",\"summary\":\"one line\",\"keyPoints\":[\"...\"],\"takeaways\":[\"...\"]}"
+        return system to raw.joinToString("\n") { it.text }
+    }
+
+    data class RecordingResult(val title: String, val summary: String, val keyPoints: List<String>, val takeaways: List<String>)
+
+    fun parseRecording(json: String): RecordingResult? {
+        val o = obj(json) ?: return null
+        fun list(key: String) = o.getAsJsonArray(key)?.mapNotNull { el -> el.takeIf { it.isJsonPrimitive }?.asString } ?: emptyList()
+        val title = o.str("title") ?: return null
+        return RecordingResult(title, o.str("summary").orEmpty(), list("keyPoints"), list("takeaways"))
+    }
+
     internal fun dialog(personName: String, segs: List<Segment>): String = segs.joinToString("\n") {
         val who = when (it.speaker) { Speaker.OWNER -> "You"; Speaker.OTHER -> personName; Speaker.UNCLEAR -> "Unclear"; Speaker.TALK -> "Speaker" }
         "$who: ${it.text}"
