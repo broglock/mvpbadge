@@ -8,6 +8,8 @@
                 <action android:name="dev.badgeassistant.ASK" />
                 <action android:name="dev.badgeassistant.BADGE_QX" />
                 <action android:name="dev.badgeassistant.SCAN" />
+                <action android:name="dev.badgeassistant.MIC_TEST" />
+                <action android:name="dev.badgeassistant.LIVE_TEST" />
                 <action android:name="dev.badgeassistant.SAY" />
                 <action android:name="dev.badgeassistant.LISTEN" />
                 <action android:name="dev.badgeassistant.TAP" />

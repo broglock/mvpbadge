@@ -13,10 +13,10 @@ object LivePrompts {
 
     /** (system, user) for greeting someone the owner has met before. */
     fun opening(person: Person, nowMs: Long): Pair<String, String> {
-        val since = RelativeTime.spoken(nowMs, person.lastMetMs)
+        val when_ = RelativeTime.ago(nowMs, person.lastMetMs)
         val system = "You speak out loud through a small badge the owner wears, to a person the owner is meeting again. " +
-            "Reply with one or two short sentences: a warm greeting that mentions it has been $since since they last talked, " +
-            "and at most one question that follows up on what you know about them. $SPOKEN"
+            "They last talked $when_. Reply with one or two short sentences: a warm greeting that mentions roughly how long " +
+            "it has been, and at most one question that follows up on what you know about them. $SPOKEN"
         val last = person.meetings.maxByOrNull { it.startMs }?.summary.orEmpty()
         val user = "Person: ${person.name}${person.detail?.let { " ($it)" } ?: ""}. Note: ${person.note}. Last conversation: $last"
         return system to user
@@ -30,40 +30,41 @@ object LivePrompts {
         return system to dialog(personName, soFar)
     }
 
-    /** (system, user) for cleaning up a meeting and writing the person's note. */
+    /**
+     * (system, user) for a meeting's memory note. The dialog is not echoed back (that would run past
+     * the output limit for long meetings); Claude returns word corrections that are applied to it.
+     */
     fun meetingSummary(personName: String, existingNote: String?, raw: List<Segment>): Pair<String, String> {
-        val system = "You turn a speech-recognition transcript of a conversation between the owner (\"You\") and $personName " +
-            "into memory notes. Fix obvious recognition errors but do not invent anything. Reply with JSON only, in this form: " +
-            "{\"dialog\":[{\"speaker\":\"you|them|unclear\",\"text\":\"...\"}],\"note\":\"who $personName is: company, role, " +
-            "what was talked about, things to follow up on (merge in the existing note)\",\"summary\":\"one line\"," +
-            "\"detail\":\"company or topic that tells this $personName apart, or null\"}"
+        val system = "You read a speech-recognition transcript of a conversation between the owner (\"You\") and $personName " +
+            "and write memory notes. Some lines may be labelled Unclear: work out from context who said them. " +
+            "Reply with JSON only, in this form: {\"note\":\"who $personName is: company, role, what was talked about, " +
+            "things to follow up on (merge in the existing note)\",\"summary\":\"one line\"," +
+            "\"detail\":\"company or topic that tells this $personName apart, or null\"," +
+            "\"corrections\":[{\"heard\":\"misrecognised words exactly as in the transcript\",\"fix\":\"what was meant\"}]}. " +
+            "Only list corrections you are confident about."
         val user = "Existing note: ${existingNote?.ifBlank { "none" } ?: "none"}\nTranscript:\n" + dialog(personName, raw)
         return system to user
     }
 
     data class MeetingResult(val cleaned: List<Segment>, val note: String, val summary: String, val detail: String?)
 
-    /** Parses [meetingSummary]'s answer; null if it isn't usable. */
+    /** Parses [meetingSummary]'s answer and applies its corrections to [raw]; null if it isn't usable. */
     fun parseMeeting(json: String, raw: List<Segment>): MeetingResult? {
         val o = obj(json) ?: return null
         val note = o.str("note") ?: return null
-        val items = o.getAsJsonArray("dialog") ?: return null
-        val first = raw.firstOrNull()?.startMs ?: 0L
-        val last = raw.lastOrNull()?.endMs ?: first
-        val cleaned = items.mapIndexedNotNull { i, el ->
-            val d = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapIndexedNotNull null
-            val text = d.str("text") ?: return@mapIndexedNotNull null
-            val speaker = when (d.str("speaker")) { "you" -> Speaker.OWNER; "them" -> Speaker.OTHER; else -> Speaker.UNCLEAR }
-            val src = if (items.size() == raw.size) raw[i] else null
-            Segment(speaker, text, src?.startMs ?: first, src?.endMs ?: last)
-        }
+        val fixes = o.getAsJsonArray("corrections")?.mapNotNull { el ->
+            val c = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val heard = c.str("heard")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            heard to (c.str("fix") ?: return@mapNotNull null)
+        }.orEmpty()
+        val cleaned = raw.map { seg -> seg.copy(text = fixes.fold(seg.text) { t, (heard, fix) -> t.replace(heard, fix) }) }
         return MeetingResult(cleaned, note, o.str("summary").orEmpty(), o.str("detail")?.takeIf { it.isNotBlank() && it != "null" })
     }
 
     /** (system, user) for a talk's title, key points and takeaways. */
     fun recordingSummary(raw: List<Segment>): Pair<String, String> {
         val system = "You summarise the speech-recognition transcript of a talk or session the owner attended. " +
-            "Fix obvious recognition errors in your reading but do not invent anything. Reply with JSON only, in this form: " +
+            "Read past obvious recognition errors but do not invent anything. Reply with JSON only, in this form: " +
             "{\"title\":\"short title of the talk\",\"summary\":\"one line\",\"keyPoints\":[\"...\"],\"takeaways\":[\"...\"]}"
         return system to raw.joinToString("\n") { it.text }
     }

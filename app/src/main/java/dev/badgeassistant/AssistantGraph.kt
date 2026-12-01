@@ -169,6 +169,16 @@ class AssistantGraph private constructor(context: Context) {
                     else { L.i("tap: ending the conversation"); conversation.cancel() }
                 }
             }
+            // A side press over the avatar during a talk recording ends and saves it.
+            launch {
+                badges.events.filterIsInstance<BadgeEvent.SidePress>().collect {
+                    if (liveController.live.value?.kind == dev.badgeassistant.listen.LiveMode.TALK) {
+                        L.i("side press: ending the recording")
+                        liveController.stop()
+                        realBadge.unpark("side button ended a recording")
+                    }
+                }
+            }
             // The badge's own talk control: start a turn; mid-conversation the current listen picks it up.
             launch {
                 badges.events.filterIsInstance<BadgeEvent.Talk>().collect {

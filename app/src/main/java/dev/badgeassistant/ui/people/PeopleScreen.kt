@@ -131,7 +131,7 @@ private fun PersonRow(p: Person, now: Long, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(p.name + (p.detail?.let { " · $it" } ?: ""), style = body.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
-            Text(RelativeTime.spoken(now, p.lastMetMs), style = small)
+            Text(RelativeTime.ago(now, p.lastMetMs), style = small)
         }
         Row(Modifier.padding(bottom = 12.dp)) {
             Text(p.summary.ifBlank { "No notes yet" }, style = small, modifier = Modifier.weight(1f))
@@ -169,7 +169,7 @@ private fun PersonDetail(p: Person, repo: MemoryRepo, now: Long, onBack: () -> U
                 OutlinedButton(onClick = onBack, shape = RoundedCornerShape(10.dp)) { Text("Back", style = body) }
             }
             p.detail?.let { Text(it, style = body.copy(color = LiveDim)) }
-            Text("Met ${p.meetings.size} time${if (p.meetings.size == 1) "" else "s"} · last ${RelativeTime.spoken(now, p.lastMetMs)} ago", style = small)
+            Text("Met ${p.meetings.size} time${if (p.meetings.size == 1) "" else "s"} · last met ${RelativeTime.ago(now, p.lastMetMs)}", style = small)
             Spacer(Modifier.height(12.dp))
             if (editing) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())

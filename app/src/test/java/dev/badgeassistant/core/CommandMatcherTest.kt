@@ -32,6 +32,24 @@ class CommandMatcherTest {
         assertTrue(CommandMatcher.stopRecordingInTranscript("thanks everyone. Leroy, stop recording."))
     }
 
+    @Test fun loneByeIsNotAGoodbye() {
+        assertFalse(CommandMatcher.isGoodbye("Bye.", "John"))     // Whisper hallucinates this on short noise
+        assertTrue(CommandMatcher.isGoodbye("bye John", "John"))
+        assertTrue(CommandMatcher.isGoodbye("okay, bye", "John"))
+    }
+
+    @Test fun meetIgnoresEverydayPhrases() {
+        assertNull(CommandMatcher.match("this is great"))
+        assertNull(CommandMatcher.match("LiLi this is weird"))
+        assertNull(CommandMatcher.match("meet you there"))
+        assertNull(CommandMatcher.match("meet tomorrow"))
+    }
+
+    @Test fun meetTakesTheNameFromALongerIntroduction() {
+        assertEquals(Command.Meet("John Carter"), CommandMatcher.match("This is John Carter from Contoso."))
+        assertEquals(Command.Meet("Priya"), CommandMatcher.match("meet my friend Priya from Fabrikam"))
+    }
+
     @Test fun goodbyeToleratesMishearing() {
         assertTrue(CommandMatcher.isGoodbye("great, bye Jon", "John"))
         assertTrue(CommandMatcher.isGoodbye("nice meeting you John", "John"))

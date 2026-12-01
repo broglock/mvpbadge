@@ -70,6 +70,32 @@ class DebugHooksReceiver : BroadcastReceiver() {
             graph.scope.launch { runCatching { SpeakerTest(context, mac).chatScreenTest(graph.realBadge) }.onFailure { L.w("chat audio test failed", it) } }
             return
         }
+        if (intent.action == "dev.badgeassistant.LIVE_TEST") {
+            // temporary: adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.LIVE_TEST --es mode meeting|talk --ei seconds 30
+            graph.scope.launch {
+                runCatching {
+                    val talk = intent.getStringExtra("mode") == "talk"
+                    val file = if (talk) java.io.File(context.getExternalFilesDir(null), "live-test.aac") else null
+                    graph.pauseWakeWords()
+                    val segs = graph.liveRecorder.start(if (talk) dev.badgeassistant.listen.LiveMode.TALK else dev.badgeassistant.listen.LiveMode.MEETING, file)
+                    val job = launch { segs.collect { L.i("live: [${it.speaker}] ${it.text}") } }
+                    kotlinx.coroutines.delay(intent.getIntExtra("seconds", 30) * 1000L)
+                    graph.liveRecorder.stop()
+                    job.cancel()
+                    graph.resumeWakeWords()
+                    L.i("live test done${file?.let { ", m4a ${it.length()} bytes" } ?: ""}")
+                }.onFailure { L.w("live test failed", it) }
+            }
+            return
+        }
+        if (intent.action == "dev.badgeassistant.MIC_TEST") {
+            // throwaway spike: adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.MIC_TEST --ei seconds 20 --es tag quiet
+            graph.scope.launch {
+                runCatching { MicTest(context, graph).run(intent.getIntExtra("seconds", 20), intent.getStringExtra("tag") ?: "test") }
+                    .onFailure { L.w("mic test failed", it) }
+            }
+            return
+        }
         if (intent.action == "dev.badgeassistant.BADGE_SPEAKERTEST") {
             // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_SPEAKERTEST [--ei wait 120]
             // Runs for minutes, so not inside goAsync (receivers are killed after ~1 min).

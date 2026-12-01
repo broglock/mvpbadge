@@ -196,6 +196,146 @@ class LiveControllerMeetingTest {
         assertTrue(m.pendingSummary)
     }
 
+    // C2: the turn still being transcribed when Stop is pressed is kept
+    @Test fun lastTurnAtStopIsKept() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.say(Speaker.OTHER, "hello"); advanceTimeBy(2_000)
+        rec.tail += dev.badgeassistant.memory.Segment(Speaker.OTHER, "and one more thing", 0, 1)
+        c.stop(); advanceUntilIdle(); job.join()
+        assertEquals(listOf("hello", "and one more thing"), repo.memory.value.people.single().meetings.single().raw.map { it.text })
+    }
+
+    @Test fun lastTurnKeptWhenCancelled() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.tail += dev.badgeassistant.memory.Segment(Speaker.OTHER, "mid sentence", 0, 1)
+        job.cancel(); advanceUntilIdle()
+        assertEquals(listOf("mid sentence"), repo.memory.value.people.single().meetings.single().raw.map { it.text })
+    }
+
+    // I1: a dead mic ends the session instead of recording nothing
+    @Test fun micFailureEndsMeeting() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.failed.value = "phone mic unavailable"
+        advanceTimeBy(3_000); advanceUntilIdle()
+        assertTrue(job.isCompleted)
+        assertTrue(rec.stopped)
+    }
+
+    // I5: Stop while Claude is slow ends the meeting and the badge does not speak afterwards
+    @Test fun stopDuringSlowOpeningSpeaksNothing() = runTest {
+        val repo = InMemoryRepo(Memory(people = listOf(john("a", "Contoso", 200, note = "x"))))
+        val (c, rec, voice) = controller(repo, QueueEars("yes"))
+        brain.gate = kotlinx.coroutines.CompletableDeferred()
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent(); advanceTimeBy(1_000)
+        c.stop()
+        advanceTimeBy(20_000); advanceUntilIdle()
+        assertTrue(job.isCompleted)
+        assertEquals(listOf("Is this John from Contoso?"), voice.spoken)
+        assertTrue(rec.stopped)
+    }
+
+    // I6: with no badge every line is UNCLEAR; a goodbye there still ends the meeting
+    @Test fun goodbyeInUnclearSegmentEnds() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.say(Speaker.UNCLEAR, "great talking, bye John"); advanceTimeBy(3_000); advanceUntilIdle()
+        assertTrue(job.isCompleted)
+    }
+
+    // Whisper hallucinates a lone "Bye." on short noise: that alone does not end a meeting
+    @Test fun loneByeDoesNotEnd() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.say(Speaker.OWNER, "Bye."); advanceTimeBy(3_000)
+        assertFalse(job.isCompleted)
+        c.stop(); advanceUntilIdle(); job.join()
+    }
+
+    // I8: two Johns with no detail get questions that tell them apart
+    @Test fun noDetailCandidatesAskWithTimeSince() = runTest {
+        val day = 24 * 3_600_000L
+        val a = Person("a", "John", null, "", "", 0, 100 * day, emptyList())
+        val b = Person("b", "John", null, "", "", 0, 10 * day, emptyList())
+        val repo = InMemoryRepo(Memory(people = listOf(a, b)))
+        val (c, _, voice) = controller(repo, QueueEars("no", "no"))
+        advanceTimeBy(101 * day)
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent(); advanceTimeBy(1_000)
+        c.stop(); advanceUntilIdle(); job.join()
+        assertTrue(voice.spoken[0], voice.spoken[0].startsWith("Is this the John you met"))
+        assertTrue(voice.spoken[0] != voice.spoken[1])
+    }
+
+    // I10: the summary does not keep the meeting (and the conversation) busy
+    @Test fun summaryRunsAfterTheMeetingReturns() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.say(Speaker.OTHER, "hello"); advanceTimeBy(2_000)
+        brain.gate = kotlinx.coroutines.CompletableDeferred()
+        brain.replies += GOOD_SUMMARY
+        c.stop(); advanceTimeBy(5_000)
+        assertTrue(job.isCompleted)
+        assertTrue(repo.memory.value.people.single().meetings.single().pendingSummary)
+        brain.gate!!.complete(Unit); advanceUntilIdle()
+        assertFalse(repo.memory.value.people.single().meetings.single().pendingSummary)
+    }
+
+    // I11: retrying never touches the meeting that is still running
+    @Test fun retryPendingSkipsLiveMeeting() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.say(Speaker.OTHER, "hello"); advanceTimeBy(2_000)
+        c.retryPending()
+        assertEquals(0, brain.calls.size)
+        c.stop(); advanceUntilIdle(); job.join()
+    }
+
+    // I4: a meeting whose summary keeps failing stops being retried after 3 attempts
+    @Test fun retryGivesUpAfterThreeAttempts() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.say(Speaker.OTHER, "hello"); advanceTimeBy(2_000)
+        c.stop(); advanceUntilIdle(); job.join()  // attempt 1 fails (no reply)
+        c.retryPending(); c.retryPending()          // attempts 2 and 3 fail
+        val before = brain.calls.size
+        c.retryPending()
+        assertEquals(before, brain.calls.size)
+    }
+
+    // I4: the summary no longer echoes the dialog; corrections are applied to the raw lines
+    @Test fun correctionsAppliedToCleanedTranscript() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo, QueueEars())
+        brain.replies += GOOD_SUMMARY
+        val job = launch { c.meet(Persona.LILI, "John") }
+        runCurrent()
+        rec.say(Speaker.OTHER, "I work at Contosso"); advanceTimeBy(2_000)
+        c.stop(); advanceUntilIdle(); job.join()
+        val m = repo.memory.value.people.single().meetings.single()
+        assertEquals(listOf("I work at Contoso"), m.cleaned!!.map { it.text })
+        assertEquals(Speaker.OTHER, m.cleaned!!.single().speaker)
+    }
+
     @Test fun ownVoiceIsLeftOutOfTheTranscript() = runTest {
         val repo = InMemoryRepo()
         val voice = FakeVoice(speakMs = 4_000)

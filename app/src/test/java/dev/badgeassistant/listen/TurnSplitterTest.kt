@@ -46,6 +46,29 @@ class TurnSplitterTest {
         assertEquals(619, turns.last().endFrame)
     }
 
+    // C1: frames with no badge audio (late start, session restarts, not yet arrived) are NaN, not silence
+    @Test fun gapsInBadgeDoNotMakeEveryoneTheOwner() {
+        val b = badge(120)
+        for (i in 0 until 30) b[i] = Float.NaN
+        for (i in 100 until 120) b[i] = Float.NaN
+        val turns = TurnSplitter.split(phone(120, Triple(40, 80, -58f)), b)
+        assertEquals(listOf(TurnSpan(40, 80, Speaker.OTHER)), turns)
+    }
+
+    @Test fun ownerStillFoundAroundGaps() {
+        val b = badge(120, Triple(40, 80, -60f))
+        for (i in 0 until 30) b[i] = Float.NaN
+        val turns = TurnSplitter.split(phone(120, Triple(40, 80, -40f)), b)
+        assertEquals(listOf(TurnSpan(40, 80, Speaker.OWNER)), turns)
+    }
+
+    @Test fun mostlyUncoveredTurnIsUnclear() {
+        val b = badge(120)
+        for (i in 35 until 85) b[i] = Float.NaN
+        val turns = TurnSplitter.split(phone(120, Triple(40, 80, -58f)), b)
+        assertEquals(listOf(TurnSpan(40, 80, Speaker.UNCLEAR)), turns)
+    }
+
     @Test fun noBadgeIsUnclear() {
         val turns = TurnSplitter.split(phone(100, Triple(10, 30, -50f)), null)
         assertEquals(listOf(TurnSpan(10, 30, Speaker.UNCLEAR)), turns)

@@ -4,6 +4,9 @@ package dev.badgeassistant.memory
 object RelativeTime {
     private val NUMBERS = listOf("", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven")
 
+    /** "a few hours ago", but "just now" and "yesterday" without the "ago". */
+    fun ago(nowMs: Long, thenMs: Long): String = spoken(nowMs, thenMs).let { if (it == "just now" || it == "yesterday") it else "$it ago" }
+
     fun spoken(nowMs: Long, thenMs: Long): String {
         val min = (nowMs - thenMs).coerceAtLeast(0) / 60_000
         val hours = min / 60

@@ -17,6 +17,8 @@ data class Meeting(
     val cleaned: List<Segment>? = null,
     val summary: String? = null,
     val pendingSummary: Boolean = true,
+    /** Failed summary attempts; retries stop after a few so a broken transcript isn't resent forever. */
+    val summaryAttempts: Int = 0,
 )
 
 data class Person(
@@ -42,6 +44,7 @@ data class Recording(
     val keyPoints: List<String>,
     val takeaways: List<String>,
     val pendingSummary: Boolean = true,
+    val summaryAttempts: Int = 0,
 )
 
 /** Everything the badge remembers about people and talks. */
@@ -53,14 +56,20 @@ object MemoryCodec {
 
     fun encode(m: Memory): String = gson.toJson(m)
 
+    /** Lenient: anything unreadable becomes an empty [Memory]. */
+    fun decode(json: String): Memory = decodeOrNull(json) ?: Memory()
+
+    /** Strict: blank is an empty [Memory], but unreadable JSON is null, so the caller can keep the original. */
     @Suppress("SENSELESS_COMPARISON", "USELESS_ELVIS") // Gson can leave non-null Kotlin fields null
-    fun decode(json: String): Memory {
+    fun decodeOrNull(json: String): Memory? {
         if (json.isBlank()) return Memory()
         val m = try {
             gson.fromJson(json, Memory::class.java)
         } catch (e: JsonParseException) {
             null
-        } ?: return Memory()
+        } catch (e: IllegalStateException) {
+            null
+        } ?: return null
         return Memory(
             people = (m.people ?: emptyList()).map { p ->
                 p.copy(meetings = (p.meetings ?: emptyList()).map { it.copy(raw = it.raw ?: emptyList()) })

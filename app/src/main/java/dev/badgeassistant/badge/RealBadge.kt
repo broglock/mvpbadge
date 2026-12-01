@@ -296,7 +296,10 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
                         System.currentTimeMillis() - cameraOpenedAt > CAMERA_ECHO_MS
                     cameraOpen = false
                     L.i("badge: left camera mode${if (pressed) " (side button)" else ""}")
-                    if (pressed) park("side button on the avatar")
+                    if (pressed) {
+                        park("side button on the avatar")
+                        _events.tryEmit(BadgeEvent.SidePress) // e.g. ends a talk recording, which keeps the avatar up
+                    }
                 }
                 Qx.CAMERA_WANTS_PREVIEW -> {}
                 else -> L.i("badge: camera event ${f.payload.toHex()}")

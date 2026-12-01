@@ -8,6 +8,8 @@ object NameMatch {
         val y = first(b)
         if (x.isEmpty() || y.isEmpty()) return false
         if (x == y) return true
+        // Everyday words that sound like short names ("some" / Sam, "time" / Tom, "been" / Ben).
+        if (x in COMMON || y in COMMON) return false
         if (x.length >= 4 && y.length >= 4 && edits(x, y) <= 1) return true
         return key(x) == key(y)
     }
@@ -25,6 +27,15 @@ object NameMatch {
         for (c in rest) if (sb.last() != c) sb.append(c)
         return sb.toString()
     }
+
+    private val COMMON = setOf(
+        "some", "same", "time", "team", "been", "being", "done", "down", "then", "than", "them", "they", "this", "that",
+        "these", "those", "what", "when", "where", "with", "will", "well", "were", "went", "want", "just", "much", "more",
+        "many", "make", "made", "take", "talk", "told", "tell", "come", "came", "gone", "good", "great", "next", "know",
+        "need", "said", "says", "seen", "soon", "only", "once", "also", "back", "both", "call", "can", "did", "had",
+        "has", "his", "her", "him", "its", "let", "may", "new", "not", "now", "one", "our", "out", "saw", "see", "she",
+        "the", "too", "two", "use", "was", "way", "who", "why", "yes", "yet", "you", "and", "are", "but", "for", "get",
+    )
 
     private fun edits(a: String, b: String): Int {
         val d = IntArray(b.length + 1) { it }

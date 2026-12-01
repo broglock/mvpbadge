@@ -21,7 +21,7 @@ object MemoryPrompt {
                 val meets = p.meetings.size
                 sb.append("\n- ").append(p.name).append(' ')
                 p.detail?.let { sb.append("(").append(it).append(") ") }
-                sb.append("last met ").append(RelativeTime.spoken(nowMs, p.lastMetMs)).append(" ago, ")
+                sb.append("last met ").append(RelativeTime.ago(nowMs, p.lastMetMs)).append(", ")
                     .append(meets).append(if (meets == 1) " meeting" else " meetings")
                 if (p.summary.isNotBlank()) sb.append(": ").append(p.summary)
             }
@@ -29,7 +29,7 @@ object MemoryPrompt {
         if (recordings.isNotEmpty()) {
             sb.append("\nRecordings, most recent first:")
             recordings.forEach { r ->
-                sb.append("\n- ").append(r.title).append(", ").append(RelativeTime.spoken(nowMs, r.startMs)).append(" ago")
+                sb.append("\n- ").append(r.title).append(", ").append(RelativeTime.ago(nowMs, r.startMs))
                 r.summary?.let { sb.append(": ").append(it) }
             }
         }

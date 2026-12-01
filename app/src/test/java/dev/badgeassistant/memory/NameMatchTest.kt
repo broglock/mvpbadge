@@ -15,6 +15,14 @@ class NameMatchTest {
         assertFalse(NameMatch.same("Sam", "Tom"))
     }
 
+    @Test fun everydayWordsAreNotShortNames() {
+        assertFalse(NameMatch.same("Sam", "some"))
+        assertFalse(NameMatch.same("Tom", "time"))
+        assertFalse(NameMatch.same("Ben", "been"))
+        assertFalse(NameMatch.same("Dan", "done"))
+        assertTrue(NameMatch.same("Sam", "sam"))
+    }
+
     private fun person(id: String, name: String, lastMet: Long) = Person(id, name, null, "", "", 0, lastMet, emptyList())
 
     @Test fun candidatesNewestFirst() {

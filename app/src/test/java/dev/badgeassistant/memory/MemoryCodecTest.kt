@@ -29,6 +29,15 @@ class MemoryCodecTest {
         assertEquals(m, MemoryCodec.decode(MemoryCodec.encode(m)))
     }
 
+    // C3: the store must tell "nothing stored" from "can't read it", or it overwrites everything
+    @Test fun strictDecodeTellsCorruptFromEmpty() {
+        assertEquals(Memory(), MemoryCodec.decodeOrNull(""))
+        assertEquals(null, MemoryCodec.decodeOrNull("{not json"))
+        assertEquals(null, MemoryCodec.decodeOrNull("[1,2,3]"))
+        val m = Memory(people = listOf(Person("p", "John", null, "", "", 1, 1, emptyList())))
+        assertEquals(m, MemoryCodec.decodeOrNull(MemoryCodec.encode(m)))
+    }
+
     @Test fun corruptOrBlankDecodesToEmpty() {
         assertEquals(Memory(), MemoryCodec.decode(""))
         assertEquals(Memory(), MemoryCodec.decode("{not json"))

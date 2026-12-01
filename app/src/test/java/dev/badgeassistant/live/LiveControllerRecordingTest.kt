@@ -47,7 +47,7 @@ class LiveControllerRecordingTest {
         val job = launch { c.record() }
         runCurrent()
         assertEquals(LiveMode.TALK, rec.started?.first)
-        assertTrue(rec.started?.second?.name.orEmpty().endsWith(".m4a"))
+        assertTrue(rec.started?.second?.name.orEmpty().endsWith(".aac"))
         rec.say(Speaker.TALK, "welcome to the keynote"); advanceTimeBy(2_000)
         rec.say(Speaker.TALK, "zero trust is a journey"); advanceTimeBy(2_000)
         rec.say(Speaker.TALK, "lily stop recording"); advanceTimeBy(2_000)
@@ -59,6 +59,26 @@ class LiveControllerRecordingTest {
         assertFalse(r.pendingSummary)
         assertEquals(listOf(1, 2), vibrations)
         assertTrue(voice.spoken.isEmpty())
+    }
+
+    @Test fun lastTurnAtStopIsKeptInRecording() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo)
+        val job = launch { c.record() }
+        runCurrent()
+        rec.tail += dev.badgeassistant.memory.Segment(Speaker.TALK, "and finally, questions", 0, 1)
+        c.stop(); advanceUntilIdle(); job.join()
+        assertEquals(listOf("and finally, questions"), repo.memory.value.recordings.single().raw.map { it.text })
+    }
+
+    @Test fun micFailureEndsRecording() = runTest {
+        val repo = InMemoryRepo()
+        val (c, rec, _) = controller(repo)
+        val job = launch { c.record() }
+        runCurrent()
+        rec.failed.value = "phone mic unavailable"
+        advanceTimeBy(3_000); advanceUntilIdle()
+        assertTrue(job.isCompleted)
     }
 
     @Test fun presenterSayingStopRecordingDoesNotStop() = runTest {
