@@ -1,0 +1,77 @@
+package dev.badgeassistant.live
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import dev.badgeassistant.memory.Person
+import dev.badgeassistant.memory.RelativeTime
+import dev.badgeassistant.memory.Segment
+import dev.badgeassistant.memory.Speaker
+
+/** The Claude prompts for meetings and recordings, and parsing of their JSON answers. */
+object LivePrompts {
+    private const val SPOKEN = "Plain spoken English, no lists, no emoji, no markdown."
+
+    /** (system, user) for greeting someone the owner has met before. */
+    fun opening(person: Person, nowMs: Long): Pair<String, String> {
+        val since = RelativeTime.spoken(nowMs, person.lastMetMs)
+        val system = "You speak out loud through a small badge the owner wears, to a person the owner is meeting again. " +
+            "Reply with one or two short sentences: a warm greeting that mentions it has been $since since they last talked, " +
+            "and at most one question that follows up on what you know about them. $SPOKEN"
+        val last = person.meetings.maxByOrNull { it.startMs }?.summary.orEmpty()
+        val user = "Person: ${person.name}${person.detail?.let { " ($it)" } ?: ""}. Note: ${person.note}. Last conversation: $last"
+        return system to user
+    }
+
+    /** (system, user) for one follow-up question during a pause. */
+    fun question(personName: String, soFar: List<Segment>): Pair<String, String> {
+        val system = "The owner of a small talking badge is chatting with $personName. There is a pause. " +
+            "Write one short, friendly follow-up question the badge can ask $personName, based on the conversation so far. " +
+            "Reply with the question only. $SPOKEN"
+        return system to dialog(personName, soFar)
+    }
+
+    /** (system, user) for cleaning up a meeting and writing the person's note. */
+    fun meetingSummary(personName: String, existingNote: String?, raw: List<Segment>): Pair<String, String> {
+        val system = "You turn a speech-recognition transcript of a conversation between the owner (\"You\") and $personName " +
+            "into memory notes. Fix obvious recognition errors but do not invent anything. Reply with JSON only, in this form: " +
+            "{\"dialog\":[{\"speaker\":\"you|them|unclear\",\"text\":\"...\"}],\"note\":\"who $personName is: company, role, " +
+            "what was talked about, things to follow up on (merge in the existing note)\",\"summary\":\"one line\"," +
+            "\"detail\":\"company or topic that tells this $personName apart, or null\"}"
+        val user = "Existing note: ${existingNote?.ifBlank { "none" } ?: "none"}\nTranscript:\n" + dialog(personName, raw)
+        return system to user
+    }
+
+    data class MeetingResult(val cleaned: List<Segment>, val note: String, val summary: String, val detail: String?)
+
+    /** Parses [meetingSummary]'s answer; null if it isn't usable. */
+    fun parseMeeting(json: String, raw: List<Segment>): MeetingResult? {
+        val o = obj(json) ?: return null
+        val note = o.str("note") ?: return null
+        val items = o.getAsJsonArray("dialog") ?: return null
+        val first = raw.firstOrNull()?.startMs ?: 0L
+        val last = raw.lastOrNull()?.endMs ?: first
+        val cleaned = items.mapIndexedNotNull { i, el ->
+            val d = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapIndexedNotNull null
+            val text = d.str("text") ?: return@mapIndexedNotNull null
+            val speaker = when (d.str("speaker")) { "you" -> Speaker.OWNER; "them" -> Speaker.OTHER; else -> Speaker.UNCLEAR }
+            val src = if (items.size() == raw.size) raw[i] else null
+            Segment(speaker, text, src?.startMs ?: first, src?.endMs ?: last)
+        }
+        return MeetingResult(cleaned, note, o.str("summary").orEmpty(), o.str("detail")?.takeIf { it.isNotBlank() && it != "null" })
+    }
+
+    internal fun dialog(personName: String, segs: List<Segment>): String = segs.joinToString("\n") {
+        val who = when (it.speaker) { Speaker.OWNER -> "You"; Speaker.OTHER -> personName; Speaker.UNCLEAR -> "Unclear"; Speaker.TALK -> "Speaker" }
+        "$who: ${it.text}"
+    }
+
+    internal fun obj(text: String): JsonObject? {
+        val a = text.indexOf('{')
+        val b = text.lastIndexOf('}')
+        if (a < 0 || b <= a) return null
+        return runCatching { JsonParser.parseString(text.substring(a, b + 1)).asJsonObject }.getOrNull()
+    }
+
+    internal fun JsonObject.str(key: String): String? =
+        get(key)?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+}
