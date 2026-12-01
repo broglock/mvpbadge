@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.badgeassistant.ui.MediaVolumeSlider
 
 private val GROUPS = listOf("cyber" to "Cyber", "ninja" to "Ninja")
 
@@ -41,6 +42,7 @@ fun SoundBoardScreen(board: SoundBoard, onDone: () -> Unit) {
             Switch(checked = onBadge, onCheckedChange = board::setOnBadge)
         }
         if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.bodySmall)
+        MediaVolumeSlider(Modifier.fillMaxWidth())
         GROUPS.forEach { (group, title) ->
             Text(title, style = MaterialTheme.typography.titleMedium)
             board.sounds.filter { it.group == group }.chunked(2).forEach { row ->

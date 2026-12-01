@@ -32,6 +32,10 @@ class RealBadgeLink(
     private val frames: AvatarFrames,
     private val scope: CoroutineScope,
     private val mode: StateFlow<BadgeMode>,
+    /** True while a tracker scan runs: the badge then shows the radar instead of the idle avatar. */
+    private val radarOn: StateFlow<Boolean> = MutableStateFlow(false),
+    /** One radar frame (JPEG) for the badge at the given size and sweep angle. */
+    private val radarFrame: (w: Int, h: Int, sweepDeg: Float) -> ByteArray = { _, _, _ -> ByteArray(0) },
 ) : BadgeLink {
     override val connected: StateFlow<Boolean> = badge.ready
     override val events: Flow<BadgeEvent> = badge.events
@@ -39,10 +43,11 @@ class RealBadgeLink(
     // Start with the idle face so the badge shows the avatar as soon as it connects.
     private val wanted = MutableStateFlow(Persona.DEFAULT to AvatarState.IDLE)
 
-    private data class Snapshot(val persona: Persona, val state: AvatarState, val redraw: Int, val mode: BadgeMode)
+    private data class Snapshot(val persona: Persona, val state: AvatarState, val redraw: Int, val mode: BadgeMode, val radar: Boolean)
 
-    private fun snapshot() = Snapshot(wanted.value.first, wanted.value.second, badge.redraw.value, mode.value)
-    private val changes = combine(wanted, badge.redraw, mode) { w, r, m -> Snapshot(w.first, w.second, r, m) }
+    private fun snapshot() = Snapshot(wanted.value.first, wanted.value.second, badge.redraw.value, mode.value, radarOn.value)
+    private val changes = combine(wanted, badge.redraw, mode, radarOn) { w, r, m, rad -> Snapshot(w.first, w.second, r, m, rad) }
+    private var sweep = 0f
 
     init {
         scope.launch { animate() }
@@ -75,6 +80,17 @@ class RealBadgeLink(
                 continue
             }
             val s = snapshot()
+            if (s.radar && s.state == AvatarState.IDLE) {
+                // Tracker scan: the radar replaces the idle avatar; each push advances the sweep.
+                val stillWanted = { radarOn.value && wanted.value.second == AvatarState.IDLE && !badge.uploading.value && !badge.soundBoard.value && !badge.parked.value }
+                if (badge.isChatOpen) badge.chatScreen(false, stillWanted = stillWanted)
+                val w = badge.info?.pictureW ?: 368
+                val h = badge.info?.pictureH ?: 368
+                badge.showFrame(radarFrame(w, h, sweep), stillWanted = stillWanted)
+                sweep = (sweep + RADAR_STEP_DEG) % 360f
+                shown = null
+                continue
+            }
             if (!avatarFor(s)) {
                 // Badge voice conversation: the badge's chat screen, set once per state.
                 if (shown != s) {
@@ -115,7 +131,7 @@ class RealBadgeLink(
 
     private suspend fun waitForChange(s: Snapshot, timeoutMs: Long) {
         withTimeoutOrNull(timeoutMs) {
-            changes.first { it.persona != s.persona || it.state != s.state || it.redraw != s.redraw || it.mode != s.mode }
+            changes.first { it.persona != s.persona || it.state != s.state || it.redraw != s.redraw || it.mode != s.mode || it.radar != s.radar }
         }
     }
 
@@ -166,5 +182,6 @@ class RealBadgeLink(
         const val KEEP_ALIVE_MS = 4_000L
         const val A2DP_WAIT_MS = 4_500L
         const val BLINK_EVERY_MS = 5_000L
+        const val RADAR_STEP_DEG = 30f // a frame takes ~0.6 s to reach the badge
     }
 }

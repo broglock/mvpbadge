@@ -11,6 +11,7 @@ import dev.badgeassistant.badge.BadgeEars
 import dev.badgeassistant.badge.BadgeVideos
 import dev.badgeassistant.badge.RealBadge
 import dev.badgeassistant.badge.RealBadgeLink
+import dev.badgeassistant.badge.launchParkTimer
 import dev.badgeassistant.badge.audio.PcmRecognizer
 import dev.badgeassistant.brain.ClaudeBrain
 import dev.badgeassistant.core.AvatarState
@@ -21,6 +22,7 @@ import dev.badgeassistant.core.MirrorBadgeLink
 import dev.badgeassistant.core.Persona
 import dev.badgeassistant.settings.BadgeModeStore
 import dev.badgeassistant.settings.KeystoreApiKeyStore
+import dev.badgeassistant.settings.ParkTimeoutStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,7 +41,21 @@ class AssistantGraph private constructor(context: Context) {
     val badgeVideos = BadgeVideos(context, realBadge, scope)
     val soundBoard = dev.badgeassistant.sounds.SoundBoard(context, realBadge, scope)
     val badgeMode = BadgeModeStore(context)
-    private val badges = MirrorBadgeLink(badge, RealBadgeLink(realBadge, frames, scope, badgeMode.mode))
+    /** Minutes on the badge's own video before the avatar returns by itself (Settings). */
+    val parkTimeout = ParkTimeoutStore(context)
+    /** Look of the phone's main page (Settings). */
+    val homeStyle = dev.badgeassistant.ui.home.HomeStyleStore(context)
+    /** Passive Bluetooth tracker scan; its radar takes over the badge screen while it runs. */
+    val trackerScan = dev.badgeassistant.scan.TrackerScan(context, scope)
+    val watchStore = dev.badgeassistant.settings.WatchStore(context)
+    /** Background tracker scanning; alerts when a high-risk device appears. */
+    val proactiveWatch = dev.badgeassistant.scan.ProactiveWatch(context, trackerScan, scope, watchStore)
+    private val badges = MirrorBadgeLink(
+        badge,
+        RealBadgeLink(realBadge, frames, scope, badgeMode.mode, trackerScan.running) { w, h, sweep ->
+            dev.badgeassistant.scan.RadarPainter.badgeFrame(w, h, sweep, trackerScan.sightings.value, System.currentTimeMillis())
+        },
+    )
     val keys = KeystoreApiKeyStore(context)
     val voice = AndroidVoice(context)
     val badgeAsr = PcmRecognizer(context)
@@ -57,13 +73,39 @@ class AssistantGraph private constructor(context: Context) {
             ?.let { saved -> Persona.entries.firstOrNull { it.name == saved } }
             ?.let { conversation.choosePersona(it) }
         scope.launch { conversation.persona.collect { personaPrefs.edit().putString("persona", it.name).apply() } }
+        scope.launchParkTimer(realBadge.parked, parkTimeout.minutes, realBadge::unpark)
     }
 
     private var running: Job? = null
 
+    /** Starts the tracker scan; the badge leaves its own video so it can show the radar. */
+    fun startScan() {
+        realBadge.unpark("tracker scan")
+        trackerScan.start()
+    }
+
+    /** Stops the scan and has the badge speak a summary of what it found, in the current persona's voice. */
+    fun stopScan() {
+        val sightings = trackerScan.sightings.value
+        trackerScan.stop()
+        val line = dev.badgeassistant.scan.ScanVoice.summary(sightings, conversation.persona.value)
+        scope.launch {
+            // Open the badge's chat screen so its speaker connects, wait for the A2DP link, speak,
+            // then let the badge return to the avatar. If no badge, this just speaks on the phone.
+            val onBadge = realBadge.ready.value
+            if (onBadge) {
+                runCatching { realBadge.beginSoundBoard() }
+                realBadge.awaitA2dp(4_500)
+            }
+            runCatching { voice.speak(conversation.persona.value, line) }
+            if (onBadge) runCatching { realBadge.endSoundBoard() }
+        }
+    }
+
     /** Starts wake words and wiring. Called by the service once the mic permission is granted. */
     fun start() {
         realBadge.start() // idempotent; also picks up Bluetooth permission granted after first start
+        proactiveWatch.start()
         if (running?.isActive == true) return
         running = scope.launch {
             launch { wake.detections.collect { trigger(it) } }

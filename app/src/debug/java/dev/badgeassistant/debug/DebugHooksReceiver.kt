@@ -32,6 +32,8 @@ class DebugHooksReceiver : BroadcastReceiver() {
             "dev.badgeassistant.TAP" -> graph.badge.simulateTap()
             "dev.badgeassistant.CANCEL" -> graph.conversation.cancel()
             "dev.badgeassistant.INTRO" -> graph.playIntro()
+            // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.SCAN --es action start|stop
+            "dev.badgeassistant.SCAN" -> if (intent.getStringExtra("action") == "stop") graph.stopScan() else graph.startScan()
             "dev.badgeassistant.STATE" ->
                 L.i("STATE ${graph.conversation.persona.value.displayName} ${graph.conversation.state.value}")
             else -> badge(context, intent)
@@ -98,6 +100,11 @@ class DebugHooksReceiver : BroadcastReceiver() {
                         L.i("debug: wallpaper ${persona.displayName} ok=${badge.setWallpaper(jpeg, "f_avatar_${persona.name.lowercase()}.jpg")}")
                     }
                     "dev.badgeassistant.BADGE_AUDIO" -> badge.connectAudioProfiles()
+                    // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_QX --ei cmd 41 --es hex 02
+                    "dev.badgeassistant.BADGE_QX" -> {
+                        val hex = intent.getStringExtra("hex").orEmpty()
+                        badge.sendQx(intent.getIntExtra("cmd", 0), hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+                    }
                     "dev.badgeassistant.BADGE_PAIR" -> L.i("debug: pair -> bond state ${badge.pairAudio()}")
                     "dev.badgeassistant.BADGE_FRAME" -> {
                         val state = intent.getStringExtra("state") ?: "IDLE"

@@ -26,6 +26,13 @@ Design: [docs/design.md](docs/design.md). Badge protocol: [docs/zrun-protocol.md
   - **Cyber:** access granted/denied, threat blocked, red alert, scan, firewall up and more.
   - **Ninja:** shuriken, katana, taiko, koto, shakuhachi, temple bell and more.
 
+### Tracker scan
+- **Passive Bluetooth scan:** listens for trackers (Apple Find My, Tile, Samsung SmartTag, Google Find My Device network) and other devices around you, without connecting to anything.
+- **Radar:** while a scan runs, an animated radar replaces the avatar on the badge and on the phone, with one dot per device (amber trackers, blue other devices, red for a tracker heard for 10+ minutes).
+- **Severity:** each device gets High / Medium / Low / Info with plain reasons. High: a device in pairing mode with no screen to confirm on (likely pairs with no PIN), or a tracker that has followed you 10+ minutes. Medium: a device in pairing mode that shows a confirmation or of unknown type, an LE device in pairing mode accepting connections, or any tracker away from its owner. Low: a fixed Bluetooth address that can be recognised place to place.
+- **Proactive watch:** turn on "Watch for trackers in the background" in Settings to scan every few minutes even when the app is closed; a high-importance notification fires when a high- or medium-risk device appears, and tapping it opens the scan.
+- **Scan logs for review:** each scan is saved as JSON in `Android/data/dev.badgeassistant/files/scans/` so severity rules can be set from real results.
+
 ### "Who are you?" intro
 - **Videos:** a spoken intro as the owner (Microsoft MVP, Cyber Security), ending on a QR code for simple-security.ca. Versions: the shield character (v1), cyberpunk netrunner (v3, current), photorealistic (v4) and anime ninja (v5). Each has short clips sized for the badge. See [assets/whoami/README.md](assets/whoami/README.md).
 
