@@ -17,6 +17,9 @@ object CommandMatcher {
         listOf("meet", "my", "friend"), listOf("meet", "my", "colleague"), listOf("meet"),
         listOf("this", "is"), listOf("say", "hi", "to"), listOf("say", "hello", "to"),
     )
+    // "Meet" is often clipped (the badge mic starts ~1 s after its rings flash); these count only when the
+    // whole utterance is just the prefix and a name: "My friend John."
+    private val CLIPPED_PREFIXES = listOf(listOf("my", "friend"), listOf("friend"))
     private val START = setOf("start recording", "start a recording", "start the recording", "begin recording")
     private val STOP = setOf("stop recording", "stop the recording", "end recording", "end the recording")
 
@@ -29,6 +32,7 @@ object CommandMatcher {
         "it", "that", "this", "what", "how", "why", "when", "where", "you", "me", "him", "her", "them", "us", "everyone",
         "everybody", "someone", "somebody", "there", "here", "tomorrow", "today", "tonight", "later", "soon", "now", "up",
         "again", "a", "an", "the", "my", "your", "our", "so", "really", "very", "not", "just", "all", "going", "taking",
+        "said", "says", "was", "has", "had", "will", "can", "told", "wants", "thinks", "hello", "hi",
     )
 
     // "nice to meet you" / "good to see you" usually open a meeting, so they are not goodbyes.
@@ -47,6 +51,12 @@ object CommandMatcher {
         val joined = w.joinToString(" ")
         if (joined in START) return Command.StartRecording
         if (joined in STOP) return Command.StopRecording
+        for (prefix in CLIPPED_PREFIXES) {
+            val rest = original.drop(skip + prefix.size)
+            if (w.size > prefix.size && w.subList(0, prefix.size) == prefix && rest.size in 1..2 &&
+                rest.none { it.lowercase() in NAME_ENDS || it.lowercase() in NOT_NAMES }
+            ) return Command.Meet(rest.joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) })
+        }
         for (prefix in MEET_PREFIXES) {
             if (w.size > prefix.size && w.subList(0, prefix.size) == prefix) {
                 // The name is the next one or two words, up to "from", "at", "who"...: "This is John Carter from Contoso".

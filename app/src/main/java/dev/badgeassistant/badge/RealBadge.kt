@@ -696,7 +696,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
                     i += 320
                 }
             }
-            L.i("badge: utterance end $result after ${System.currentTimeMillis() - t0} ms")
+            L.i("badge: utterance end $result after ${System.currentTimeMillis() - t0} ms, noise=%.1f peak=%.1f dBFS".format(eos.noiseLevelDb, eos.peakDb))
             q.send(Qx.CHAT_OPST, byteArrayOf(Qx.CHAT_MIC_STOP.toByte(), t))
             withTimeoutOrNull(3_000) { sess.ended.await() }
             // Status 2 ("recording saved") makes the badge show "syncing" until text arrives; we

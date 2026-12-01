@@ -14,6 +14,14 @@ class CommandMatcherTest {
         assertEquals(Command.Meet("Sam"), CommandMatcher.match("say hi to sam"))
     }
 
+    // Device, 2026-12-01: the badge mic's audio starts ~1 s after its rings flash, so "Meet" gets clipped.
+    @Test fun meetWithTheFirstWordClipped() {
+        assertEquals(Command.Meet("John"), CommandMatcher.match("My friend John."))
+        assertEquals(Command.Meet("John"), CommandMatcher.match("friend John"))
+        assertNull(CommandMatcher.match("my friend said hello"))
+        assertNull(CommandMatcher.match("my friend is here"))
+    }
+
     @Test fun notMeet() {
         assertNull(CommandMatcher.match("what did I eat at the meet up today and why"))
         assertNull(CommandMatcher.match("meet"))

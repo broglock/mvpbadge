@@ -23,6 +23,11 @@ class EndOfSpeech(
     private var heardSpeech = false
     private var quietMs = 0L
     private var speechMs = 0L
+    /** Loudest frame so far (dBFS), for logs. */
+    var peakDb = -120.0
+        private set
+    /** The background level used (dBFS), for logs. */
+    val noiseLevelDb: Double get() = noiseDb
 
     /** Feed the next 20 ms (320 samples) or any chunk; returns where the utterance stands. */
     fun feed(pcm: ShortArray): Result {
@@ -30,6 +35,7 @@ class EndOfSpeech(
         val ms = pcm.size * 1000L / 16000
         elapsedMs += ms
         val db = dbfs(pcm)
+        if (db > peakDb) peakDb = db
         if (noiseDb.isNaN()) {
             calibration += db
             if (calibration.size >= 10) noiseDb = min(calibration.sorted()[calibration.size / 2], -75.0)
