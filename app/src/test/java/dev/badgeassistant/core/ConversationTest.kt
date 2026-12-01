@@ -34,9 +34,11 @@ class ScriptedBrain : Brain {
 
     val scripts = ArrayDeque<Script>()
     val calls = mutableListOf<Pair<Persona, List<Turn>>>()
+    val memories = mutableListOf<String>()
 
-    override fun reply(persona: Persona, history: List<Turn>): Flow<String> {
+    override fun reply(persona: Persona, history: List<Turn>, memory: String): Flow<String> {
         calls += persona to history
+        memories += memory
         val s = scripts.removeFirstOrNull() ?: Script(listOf("Okay."))
         return flow {
             s.gate?.await()
@@ -90,12 +92,19 @@ class ConversationTest {
     private val badge = RecordingBadge(voice)
     private val intro = RecordingIntroPlayer()
 
-    private fun TestScope.conversation(ears: Ears, key: String? = "sk") =
+    private fun TestScope.conversation(ears: Ears, key: String? = "sk", memoryContext: (String) -> String = { "" }) =
         Conversation(
             badge, ears, brain, voice, FixedKeys(key),
             CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()),
             intro = intro,
+            memoryContext = memoryContext,
         )
+
+    @Test fun passesMemoryContextToBrain() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("hello"), Heard.Nothing), memoryContext = { "MEMORY:$it" })
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf("MEMORY:hello"), brain.memories)
+    }
 
     @Test fun choosingAPersonaWhileIdleShowsItRightAway() = runTest {
         val c = conversation(ScriptedEars())

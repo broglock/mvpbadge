@@ -28,7 +28,7 @@ class ClaudeBrain(
     private val apiKey: () -> String?,
     private val baseUrl: String = "https://api.anthropic.com",
     private val maxRetries: Int = 2,
-) : Brain {
+) : Brain, TextBrain {
     private var cached: Pair<String, AnthropicClient>? = null
 
     @Synchronized
@@ -39,9 +39,14 @@ class ClaudeBrain(
         return c
     }
 
-    override fun reply(persona: Persona, history: List<Turn>): Flow<String> = flow {
+    override fun reply(persona: Persona, history: List<Turn>, memory: String): Flow<String> {
+        val system = PersonaPrompts.system(persona) + if (memory.isBlank()) "" else "\n\n" + memory
+        return streamText(buildParams(system, history))
+    }
+
+    /** Streams the text deltas of one request. */
+    private fun streamText(params: MessageCreateParams): Flow<String> = flow {
         val key = apiKey()?.takeIf { it.isNotBlank() } ?: throw BrainError(BrainError.Kind.AUTH, "no key")
-        val params = buildParams(persona, history)
         val response = mapped { client(key).messages().createStreaming(params) }
         response.use {
             val events = mapped { it.stream().iterator() }
@@ -56,11 +61,17 @@ class ClaudeBrain(
         }
     }.flowOn(Dispatchers.IO)
 
-    private fun buildParams(persona: Persona, history: List<Turn>): MessageCreateParams {
+    override suspend fun complete(system: String, user: String, maxTokens: Long): String {
+        val sb = StringBuilder()
+        streamText(buildParams(system, listOf(Turn(Role.USER, user)), maxTokens)).collect { sb.append(it) }
+        return sb.toString().trim()
+    }
+
+    private fun buildParams(system: String, history: List<Turn>, maxTokens: Long = 2048L): MessageCreateParams {
         val b = MessageCreateParams.builder()
             .model(CLAUDE_MODEL)
-            .maxTokens(2048L)
-            .system(PersonaPrompts.system(persona))
+            .maxTokens(maxTokens)
+            .system(system)
             .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
             .putAdditionalHeader("anthropic-beta", FALLBACK_BETA)
             .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))

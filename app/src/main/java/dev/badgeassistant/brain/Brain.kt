@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.Flow
 
 /** Turns a conversation into a streamed spoken reply. History in, text deltas out. */
 interface Brain {
-    fun reply(persona: Persona, history: List<Turn>): Flow<String>
+    /** [memory] is extra system-prompt context (what the badge remembers); blank for none. */
+    fun reply(persona: Persona, history: List<Turn>, memory: String = ""): Flow<String>
 }
 
 class BrainError(val kind: Kind, message: String, cause: Throwable? = null) : Exception(message, cause) {

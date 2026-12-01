@@ -26,6 +26,8 @@ class Conversation(
     private val followUpTimeoutMs: Long = 6_000,
     private val log: (String) -> Unit = {},
     private val intro: IntroPlayer? = null,
+    /** Memory context for the prompt, given what the owner just said; blank for none. */
+    private val memoryContext: (utterance: String) -> String = { "" },
 ) {
     private val _state = MutableStateFlow(AvatarState.IDLE)
     val state: StateFlow<AvatarState> = _state.asStateFlow()
@@ -98,7 +100,7 @@ class Conversation(
                 }
 
                 history += Turn(Role.USER, text)
-                val reply = respond(p, history.toList()) ?: break
+                val reply = respond(p, history.toList(), memoryContext(text)) ?: break
                 history += Turn(Role.ASSISTANT, reply)
             }
         } finally {
@@ -119,12 +121,12 @@ class Conversation(
     }
 
     /** Streams and speaks the reply; returns the full reply text, or null if the session should end. */
-    private suspend fun respond(p: Persona, history: List<Turn>): String? {
+    private suspend fun respond(p: Persona, history: List<Turn>, memory: String): String? {
         setState(p, AvatarState.THINKING)
         val full = StringBuilder()
         val sentences = SentenceAccumulator()
         try {
-            brain.reply(p, history).collect { delta ->
+            brain.reply(p, history, memory).collect { delta ->
                 full.append(delta)
                 sentences.push(delta).forEach { speak(p, it) }
             }
