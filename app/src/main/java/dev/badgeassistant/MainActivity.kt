@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
                     } else if (showSettings) {
                         androidx.compose.foundation.layout.Box(inset) {
                             SettingsScreen(graph.keys, graph.badgeMode, graph.conversation.persona, graph.conversation::choosePersona,
-                                graph.badgeVideos, graph.parkTimeout, graph.homeStyle, graph.watchStore) { showSettings = false }
+                                graph.badgeVideos, graph.parkTimeout, graph.homeStyle, graph.watchStore, graph.conversations) { showSettings = false }
                         }
                     } else {
                         val shown by graph.badge.shown.collectAsState()

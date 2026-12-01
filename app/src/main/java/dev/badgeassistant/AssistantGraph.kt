@@ -48,6 +48,8 @@ class AssistantGraph private constructor(context: Context) {
     /** Passive Bluetooth tracker scan; its radar takes over the badge screen while it runs. */
     val trackerScan = dev.badgeassistant.scan.TrackerScan(context, scope)
     val watchStore = dev.badgeassistant.settings.WatchStore(context)
+    /** "Conversations and recordings" switch (meet mode, talk recordings, memory in prompts). */
+    val conversations = dev.badgeassistant.settings.ConversationsStore(context)
     /** Background tracker scanning; alerts when a high-risk device appears. */
     val proactiveWatch = dev.badgeassistant.scan.ProactiveWatch(context, trackerScan, scope, watchStore)
     private val badges = MirrorBadgeLink(
@@ -77,6 +79,10 @@ class AssistantGraph private constructor(context: Context) {
     }
 
     private var running: Job? = null
+
+    /** Debug/test: stop and restart the wake-word listener, which otherwise holds the phone mic. */
+    fun pauseWakeWords() = wake.pause()
+    fun resumeWakeWords() { if (conversation.state.value == AvatarState.IDLE) wake.resume() }
 
     /** Starts the tracker scan; the badge leaves its own video so it can show the radar. */
     fun startScan() {

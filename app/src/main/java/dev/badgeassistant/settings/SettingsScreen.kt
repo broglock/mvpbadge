@@ -45,6 +45,7 @@ fun SettingsScreen(
     parkTimeout: ParkTimeoutStore,
     homeStyle: HomeStyleStore,
     watch: WatchStore,
+    conversations: ConversationsStore,
     onDone: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
@@ -70,6 +71,18 @@ fun SettingsScreen(
         }
 
         val style by homeStyle.style.collectAsState()
+        val conversationsOn by conversations.enabled.collectAsState()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Conversations and recordings")
+                Text(
+                    "Say “meet my friend John” to remember a conversation, or “start recording” to record a talk. Off: nothing is recorded or remembered.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(checked = conversationsOn, onCheckedChange = { conversations.set(it) })
+        }
+
         val watchOn by watch.enabled.collectAsState()
         val watchMin by watch.minutes.collectAsState()
         Row(verticalAlignment = Alignment.CenterVertically) {
