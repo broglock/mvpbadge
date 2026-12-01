@@ -479,7 +479,6 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     private companion object {
         const val UPLOAD_SETTLE_MS = 1_000L
         const val CAMERA_ECHO_MS = 1_500L
-        // Replies to our own requests and periodic reports: not presses.
         const val SPEAKER_NUDGE_AFTER_MS = 2_500L
         const val BATTERY_MASK: Byte = 0x80.toByte() // tested 2026-12-01: only bit 0x80 brings 0x27
         const val BATTERY_POLL_MS = 5 * 60_000L

@@ -926,11 +926,14 @@ swipe left, right, up and down, tap, long-press and double-tap the middle (above
 | Our avatar (camera preview) | nothing | nothing | nothing | nothing |
 | Badge's own video | nothing | nothing | nothing | nothing |
 | Blank (second side press) | nothing | nothing | nothing | nothing |
+| Badge chat screen | **left: closes the chat screen** (`0xE0 {06 00}`); right, up, down: nothing | nothing | nothing | nothing |
 
 - No QX or RCSP data reaches the phone for any gesture on these screens. The firmware handles touch itself.
 - The only touch input is the **white circle** the badge draws over the avatar (`0x81 {01}`, starts a turn).
 - Side button: on the avatar it sends `0x81 {02}` (left camera mode); on the video it sends nothing and blanks the screen.
-- The chat screen was not covered by this run (the app's sound board didn't open in time).
+- On the chat screen a left swipe acts as "back": the badge closes the screen, sends `0xE0 {06 00}` (the same as a side
+  press there) and drops its classic and BLE links, as for any chat close (13.2). The app treats it like the side button:
+  it ends a conversation or meeting.
 - Found during the test: the reply to the app's own battery request (`0x21` sync wrapper around `0x27`) was
   taken for a badge press and unparked the badge. Fixed: replies to our requests are ignored (`QxParse.isReplyToUs`).
 
