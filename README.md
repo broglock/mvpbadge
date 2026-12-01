@@ -32,6 +32,8 @@ Design: [docs/design.md](docs/design.md). Badge protocol: [docs/zrun-protocol.md
 - **Ends and saves** when you say goodbye to John, press the side button, tap **Stop conversation** on the phone or in the notification, or after a long silence. Claude then writes John's note: company, role, what you talked about, follow-ups.
 - **Same name, different person:** if you already know a John, the badge asks "Is this John from Contoso?".
 - **Live on the phone:** the meeting screen shows the transcript as it comes in.
+- **Tip:** after "LiLi", wait about a second once her rings flash before speaking: the badge mic's audio starts a moment after the rings. ("My friend John" still works if "Meet" gets clipped.)
+- **Who said what:** live labels come from how loud each line is on the badge mic; unclear lines are labelled by Claude when it writes the note.
 
 ### Record talks
 - "LiLi, start recording" records a talk or session on the phone mic (the badge keeps showing your avatar, and the phone vibrates instead of speaking). "LiLi, stop recording", the Stop button or the side button ends it.
