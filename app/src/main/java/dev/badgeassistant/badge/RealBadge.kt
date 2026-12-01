@@ -377,6 +377,44 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
      * and HFP (1) profiles from the phone side, the way ZRun does: BluetoothProfile.connect via
      * reflection. Logs each profile's state and whether the call is allowed for this app.
      */
+    private var nudge: Job? = null
+
+    /**
+     * The badge normally connects its speaker (A2DP) itself within ~1-2.5 s of opening its chat screen,
+     * but on the device it sometimes took 5.5 s or never came (2026-12-01). Like ZRun's "reconnect
+     * classic profiles", ask from the phone if it isn't up 2.5 s after the screen opened.
+     */
+    private fun nudgeSpeakerLater() {
+        nudge?.cancel()
+        nudge = scope.launch {
+            delay(SPEAKER_NUDGE_AFTER_MS)
+            if (!chatOpen || _a2dp.value || !_ready.value) return@launch
+            L.i("badge: speaker link not up ${SPEAKER_NUDGE_AFTER_MS} ms after the chat screen opened, asking for it")
+            runCatching { connectA2dp() }.onFailure { L.w("badge: speaker nudge failed", it) }
+        }
+    }
+
+    /** Phone-initiated A2DP connect (reflection; allowed for A2DP, docs/zrun-protocol.md 13). */
+    private suspend fun connectA2dp() {
+        val mac = prefs.getString("mac", null) ?: return
+        val dev = adapter().getRemoteDevice(mac)
+        val proxy = CompletableDeferred<android.bluetooth.BluetoothProfile>()
+        adapter().getProfileProxy(context, object : android.bluetooth.BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(p: Int, bp: android.bluetooth.BluetoothProfile) { proxy.complete(bp) }
+            override fun onServiceDisconnected(p: Int) {}
+        }, android.bluetooth.BluetoothProfile.A2DP)
+        val bp = withTimeoutOrNull(2_000) { proxy.await() } ?: return
+        try {
+            val r = runCatching { bp.javaClass.getMethod("connect", BluetoothDevice::class.java).invoke(bp, dev) }
+            L.i("badge: speaker connect -> ${r.getOrNull()} ${r.exceptionOrNull()?.let { (it.cause ?: it).toString() } ?: ""}")
+        } finally {
+            adapter().closeProfileProxy(android.bluetooth.BluetoothProfile.A2DP, bp)
+        }
+    }
+
+    /** True once Android actually routes media audio to the badge (output device type 8, A2DP). */
+    fun mediaOnBadge(): Boolean = route(android.media.AudioAttributes.USAGE_MEDIA).split(",").firstOrNull()?.trim()?.startsWith("8:") == true
+
     suspend fun connectAudioProfiles() {
         val mac = prefs.getString("mac", null) ?: return L.w("badge: audio: address unknown")
         val dev = adapter().getRemoteDevice(mac)
@@ -442,6 +480,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         const val UPLOAD_SETTLE_MS = 1_000L
         const val CAMERA_ECHO_MS = 1_500L
         // Replies to our own requests and periodic reports: not presses.
+        const val SPEAKER_NUDGE_AFTER_MS = 2_500L
         const val BATTERY_MASK: Byte = 0x80.toByte() // tested 2026-12-01: only bit 0x80 brings 0x27
         const val BATTERY_POLL_MS = 5 * 60_000L
         val QUIET_CMDS = setOf(Qx.RESPONSE, Qx.BADGE_INFO, Qx.BIND_REPLY, Qx.BATTERY)
@@ -473,6 +512,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         val cmd = if (open) Qx.CHAT_SCREEN_OPEN else Qx.CHAT_SCREEN_CLOSE
         if (open) cameraOpen = false // the badge's "left camera mode" reply is not a press
         q.send(Qx.CHAT_OPST, byteArrayOf(cmd.toByte(), aiType.toByte()))
+        if (open) nudgeSpeakerLater()
         chatOpen = open
         if (open) delay(400)
         L.i("badge: chat screen ${if (open) "open" else "closed"}")

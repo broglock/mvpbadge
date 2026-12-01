@@ -192,12 +192,20 @@ class RealBadgeLink(
             val up = badge.awaitA2dp(A2DP_WAIT_MS)
             L.i("badge: speaker link ${if (up) "up" else "not up"} after ${System.currentTimeMillis() - t0} ms")
         }
+        // The link coming up isn't enough: Android takes a moment to move media audio onto it
+        // (device, 2026-12-01: a sentence 100 ms after the link came up still played on the phone).
+        if (badge.a2dp.value && !badge.mediaOnBadge()) {
+            val t0 = System.currentTimeMillis()
+            withTimeoutOrNull(ROUTE_WAIT_MS) { while (!badge.mediaOnBadge()) delay(100) }
+            L.i("badge: media moved to the badge after ${System.currentTimeMillis() - t0} ms")
+        }
         L.i("badge: speaking via ${badge.route(AudioAttributes.USAGE_MEDIA)}")
     }
 
     private companion object {
         const val KEEP_ALIVE_MS = 4_000L
         const val A2DP_WAIT_MS = 4_500L
+        const val ROUTE_WAIT_MS = 1_500L
         const val BLINK_EVERY_MS = 5_000L
         const val RADAR_STEP_DEG = 30f // a frame takes ~0.6 s to reach the badge
     }
