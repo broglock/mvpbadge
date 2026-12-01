@@ -73,4 +73,12 @@ class QxTest {
         for (cmd in listOf(0x21, 0x22, 0x24, 0x27, 0xFF, 0xC7, 0x61)) assertTrue("0x%02X".format(cmd), QxParse.isReplyToUs(cmd))
         for (cmd in listOf(0x81, 0xE0, 0xE1)) assertFalse("0x%02X".format(cmd), QxParse.isReplyToUs(cmd))
     }
+
+    // Device, 2026-12-01: Apps -> ChatGPT in the badge's swipe-down menu sends 0xE0 {05 00}, then closes itself.
+    @Test fun badgeMenuChatPickIsAnOpenWeDidNotAskFor() {
+        assertTrue(QxParse.isMenuChat(0xE0, 5, chatOpen = false))
+        assertFalse(QxParse.isMenuChat(0xE0, 5, chatOpen = true))
+        assertFalse(QxParse.isMenuChat(0xE0, 6, chatOpen = false))
+        assertFalse(QxParse.isMenuChat(0x81, 5, chatOpen = false))
+    }
 }

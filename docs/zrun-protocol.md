@@ -937,3 +937,14 @@ swipe left, right, up and down, tap, long-press and double-tap the middle (above
 - Found during the test: the reply to the app's own battery request (`0x21` sync wrapper around `0x27`) was
   taken for a badge press and unparked the badge. Fixed: replies to our requests are ignored (`QxParse.isReplyToUs`).
 
+### 19.1 The badge's swipe-down menu
+
+A **slow** swipe down from the top edge opens the badge's own two-level menu. First level: leaf, light,
+sound, trash, brightness, Apps and one more. Only one entry talks to the phone:
+
+| Pick | Sent to the phone | The app now |
+|---|---|---|
+| Apps -> ChatGPT | `0xE0 {05 00}` (open AI chat), then the badge's own `0xE0 {06 00}` ~0.1 s later | starts a conversation with the current persona (`QxParse.isMenuChat`) |
+| Trash | nothing | wipes the badge's media folder (the badge video); after each connect the app puts the chosen video back (`BadgeVideos.restoreIfMissing`) |
+| Light, sound, brightness, leaf | nothing | badge-only settings |
+

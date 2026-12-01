@@ -281,6 +281,16 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
     private fun onQxFrame(f: QxFrame) {
         val first = f.payload.firstOrNull()?.toInt()?.and(0xFF)
         // While parked we send nothing, so anything the badge starts itself is the owner's press.
+        if (QxParse.isMenuChat(f.cmd, first, chatOpen)) {
+            // Apps -> ChatGPT in the badge's own menu: start a conversation instead of a dead end.
+            L.i("badge: chat picked in the badge menu, starting a conversation")
+            if (_parked.value) unpark("badge menu chat")
+            scope.launch {
+                delay(MENU_CHAT_SETTLE_MS) // let the badge's own close (0xE0 {06}) land before we open ours
+                _events.tryEmit(BadgeEvent.Talk)
+            }
+            return
+        }
         if (_parked.value && !QxParse.isReplyToUs(f.cmd)) {
             L.i("badge: event while parked: $f")
             unpark("badge event ${"%02X".format(f.cmd)}")
@@ -483,6 +493,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         const val BATTERY_MASK: Byte = 0x80.toByte() // tested 2026-12-01: only bit 0x80 brings 0x27
         const val BATTERY_POLL_MS = 5 * 60_000L
         const val CAMERA_SETTLE_MS = 1_200L
+        const val MENU_CHAT_SETTLE_MS = 600L
         const val RECONNECT_FAST_MS = 300L
 
         /**

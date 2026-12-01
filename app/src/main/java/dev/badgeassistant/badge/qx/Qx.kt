@@ -128,6 +128,13 @@ class QxAssembler(private val maxBuffer: Int = 4096) {
 data class BadgeInfo(val screenW: Int, val screenH: Int, val pictureW: Int, val pictureH: Int, val freeKb: Long)
 
 object QxParse {
+    /**
+     * "Open the AI chat screen" (`0xE0 {05}`) when no chat screen of ours is open: the owner picked
+     * Apps -> ChatGPT in the badge's swipe-down menu (device, 2026-12-01). The badge closes it again
+     * ~0.1 s later unless an app answers.
+     */
+    fun isMenuChat(cmd: Int, first: Int?, chatOpen: Boolean): Boolean = cmd == Qx.CHAT_EVENT && first == 5 && !chatOpen
+
     /** Replies to the phone's own requests (acks, info, battery and its data-sync wrapper): never a badge press. */
     fun isReplyToUs(cmd: Int): Boolean = cmd in setOf(Qx.RESPONSE, Qx.BADGE_INFO, Qx.BIND_REPLY, Qx.BATTERY, Qx.DATA_SYNC, Qx.DATA_22, Qx.DATA_24)
 

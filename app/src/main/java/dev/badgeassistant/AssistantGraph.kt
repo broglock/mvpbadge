@@ -27,7 +27,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -192,6 +194,17 @@ class AssistantGraph private constructor(context: Context) {
             launch {
                 conversation.state.collect { s -> if (s == AvatarState.IDLE) wake.resume() else wake.pause() }
             }
+            // Each connect: put the chosen badge video back if the badge menu's trash wiped it.
+            launch {
+                realBadge.ready.collectLatest { ready ->
+                    if (!ready) return@collectLatest
+                    kotlinx.coroutines.delay(RESTORE_AFTER_CONNECT_MS)
+                    // Not during a conversation or a meeting: the upload pauses the avatar for 20-50 s.
+                    conversation.state.first { it == AvatarState.IDLE }
+                    liveController.live.first { it == null }
+                    if (realBadge.ready.value) runCatching { badgeVideos.restoreIfMissing() }
+                }
+            }
         }
         wake.start()
         L.i("service started")
@@ -235,6 +248,8 @@ class AssistantGraph private constructor(context: Context) {
     }
 
     companion object {
+        /** Let the connect settle (frames, battery) before listing the badge's files. */
+        const val RESTORE_AFTER_CONNECT_MS = 10_000L
         @Volatile private var instance: AssistantGraph? = null
         fun get(context: Context): AssistantGraph =
             instance ?: synchronized(this) {

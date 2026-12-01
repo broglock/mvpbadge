@@ -35,6 +35,15 @@ class BadgeVideos(private val context: Context, private val badge: RealBadge, pr
     private val _status = MutableStateFlow<Status>(Status.Idle)
     val status: StateFlow<Status> = _status
 
+    /** After each connect: if the chosen clip is gone (the badge menu's trash wipes it), put it back. */
+    suspend fun restoreIfMissing() {
+        val id = _current.value ?: return
+        if (_status.value is Status.Uploading) return
+        if (!needsRestore(id, badge.mediaNames())) return
+        L.i("badge video $id: missing from the badge, putting it back")
+        choose(id)
+    }
+
     fun choose(id: String) {
         val clip = clips.firstOrNull { it.id == id } ?: return
         if (_status.value is Status.Uploading) return
@@ -61,5 +70,11 @@ class BadgeVideos(private val context: Context, private val badge: RealBadge, pr
             L.i("badge video ${clip.id}: $result")
             _status.value = result
         }
+    }
+
+    companion object {
+        /** True only when a clip was chosen and a successful listing shows it isn't there. */
+        fun needsRestore(current: String?, names: List<String>?): Boolean =
+            current != null && names != null && "v_$current.avi" !in names
     }
 }
