@@ -196,6 +196,7 @@ class AssistantGraph private constructor(context: Context) {
             launch {
                 conversation.state.collect { s -> if (s == AvatarState.IDLE) wake.resume() else wake.pause() }
             }
+            launch { wakeSensitivity.level.collect { wake.sensitivityChanged() } }
             // Each connect: put the chosen badge video back if the badge menu's trash wiped it.
             launch {
                 realBadge.ready.collectLatest { ready ->

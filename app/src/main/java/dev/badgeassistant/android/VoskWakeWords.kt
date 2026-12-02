@@ -3,7 +3,6 @@ package dev.badgeassistant.android
 import android.content.Context
 import dev.badgeassistant.core.Persona
 import dev.badgeassistant.core.WakeGate
-import dev.badgeassistant.core.WakeMatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -57,12 +56,26 @@ class VoskWakeWords(
         if (service != null) return
         val m = model ?: return
         try {
-            val recognizer = Recognizer(m, SAMPLE_RATE, GRAMMAR).apply { setWords(true) } // per-word confidence
+            val level = sensitivity()
+            val recognizer = (if (level.namesOnly) Recognizer(m, SAMPLE_RATE, GRAMMAR) else Recognizer(m, SAMPLE_RATE))
+                .apply { setWords(true) } // per-word confidence
+            listeningAt = level
             service = SpeechService(recognizer, SAMPLE_RATE).also { it.startListening(listener) }
             L.i("wake words listening")
         } catch (e: Exception) {
             L.w("wake words: mic unavailable", e)
             service = null
+        }
+    }
+
+    private var listeningAt: dev.badgeassistant.core.WakeSensitivity? = null
+
+    /** The sensitivity changed: names-only and free listening need different recognizers. */
+    @Synchronized
+    fun sensitivityChanged() {
+        if (service != null && listeningAt?.namesOnly != sensitivity().namesOnly) {
+            release()
+            if (wanted) listen()
         }
     }
 
@@ -85,7 +98,7 @@ class VoskWakeWords(
 
     private fun handle(hypothesis: String?) {
         val words = hypothesis?.let { WakeGate.words(it) } ?: return
-        if (words.none { WakeMatcher.match(it.word) != null }) return
+        if (!WakeGate.mentionsName(words)) return
         val level = sensitivity()
         val heard = words.joinToString(" ") { "${it.word}(${"%.2f".format(it.conf)})" }
         val persona = WakeGate.accept(words, level)

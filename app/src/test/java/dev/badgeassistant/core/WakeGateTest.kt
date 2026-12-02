@@ -38,4 +38,17 @@ class WakeGateTest {
         // Without word details (older result): the text, taken as fully confident.
         assertEquals(w("lily" to 1f), WakeGate.words("""{"text":"lily"}"""))
     }
+
+    // Free transcription (Medium, Low) can split the name.
+    @Test fun leeRoyAsTwoWordsIsLeeroy() {
+        assertEquals(Persona.LEEROY, WakeGate.accept(w("lee" to 0.9f, "roy" to 0.9f, "what's" to 0.9f), LOW))
+        assertNull(WakeGate.accept(w("lee" to 0.9f, "said" to 0.9f), MEDIUM))
+    }
+
+    // Device, 2026-12-02: names-only listening reports 1.00 for every hit, so only free transcription can filter.
+    @Test fun onlyHighListensForNamesOnly() {
+        assertEquals(true, HIGH.namesOnly)
+        assertEquals(false, MEDIUM.namesOnly)
+        assertEquals(false, LOW.namesOnly)
+    }
 }

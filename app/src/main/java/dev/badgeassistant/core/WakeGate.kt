@@ -1,10 +1,15 @@
 package dev.badgeassistant.core
 
-/** How easily a persona's name starts a conversation (Settings). */
-enum class WakeSensitivity(val label: String, val minConf: Float, val nameFirst: Boolean, val hint: String) {
-    HIGH("High", 0f, false, "Any time the name is heard, even mid-sentence. Most false starts."),
-    MEDIUM("Medium", 0.75f, false, "Only when the name is heard clearly."),
-    LOW("Low", 0.9f, true, "Only a clear name at the start, as in “LiLi, what's…”. Fewest false starts."),
+/**
+ * How easily a persona's name starts a conversation (Settings).
+ * [namesOnly]: the recognizer may only choose between the names, so anything name-like ("really")
+ * becomes a name, and it reports 1.00 confidence for every hit (device, 2026-12-02). Otherwise it
+ * transcribes freely, so only a real name counts and confidence means something.
+ */
+enum class WakeSensitivity(val label: String, val namesOnly: Boolean, val minConf: Float, val nameFirst: Boolean, val hint: String) {
+    HIGH("High", true, 0f, false, "Anything that sounds like a name. Most false starts."),
+    MEDIUM("Medium", false, 0.75f, false, "Only when the name itself is heard clearly."),
+    LOW("Low", false, 0.9f, true, "Only a clear name at the start, as in “LiLi, what's…”. Fewest false starts."),
 }
 
 /** One word of a wake-word recognizer result, with how sure the recognizer is of it (0-1). */
@@ -13,10 +18,23 @@ data class HeardWord(val word: String, val conf: Float)
 /** Decides whether a wake-word recognizer result should start a conversation. */
 object WakeGate {
     fun accept(words: List<HeardWord>, s: WakeSensitivity): Persona? {
-        val hit = words.withIndex().firstOrNull { WakeMatcher.match(it.value.word) != null } ?: return null
+        val hit = names(words).firstOrNull() ?: return null
         if (s.nameFirst && hit.index != 0) return null
-        if (hit.value.conf < s.minConf) return null
-        return WakeMatcher.match(hit.value.word)
+        if (hit.conf < s.minConf) return null
+        return hit.persona
+    }
+
+    /** True if any word (or "lee roy") is a persona name: worth logging even when rejected. */
+    fun mentionsName(words: List<HeardWord>): Boolean = names(words).isNotEmpty()
+
+    private data class NameHit(val index: Int, val persona: Persona, val conf: Float)
+
+    private fun names(words: List<HeardWord>): List<NameHit> = words.indices.mapNotNull { i ->
+        val w = words[i]
+        WakeMatcher.match(w.word)?.let { return@mapNotNull NameHit(i, it, w.conf) }
+        val next = words.getOrNull(i + 1) ?: return@mapNotNull null
+        // Free transcription may split "Leeroy" in two.
+        if (w.word.equals("lee", true) && next.word.equals("roy", true)) NameHit(i, Persona.LEEROY, minOf(w.conf, next.conf)) else null
     }
 
     private val ITEM = Regex("""\{[^{}]*\}""")
