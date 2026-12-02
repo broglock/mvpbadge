@@ -9,6 +9,7 @@
                 <action android:name="dev.badgeassistant.BADGE_QX" />
                 <action android:name="dev.badgeassistant.SCAN" />
                 <action android:name="dev.badgeassistant.WIFI_SCAN" />
+                <action android:name="dev.badgeassistant.TIMER" />
                 <action android:name="dev.badgeassistant.MIC_TEST" />
                 <action android:name="dev.badgeassistant.LIVE_TEST" />
                 <action android:name="dev.badgeassistant.SAY" />

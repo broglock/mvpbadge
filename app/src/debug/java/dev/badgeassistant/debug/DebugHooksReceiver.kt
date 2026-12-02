@@ -35,6 +35,12 @@ class DebugHooksReceiver : BroadcastReceiver() {
             // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.SCAN --es action start|stop
             // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.WIFI_SCAN
             "dev.badgeassistant.WIFI_SCAN" -> graph.startWifiScan()
+            // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.TIMER --ei minutes 2 | --es action toggle|stop
+            "dev.badgeassistant.TIMER" -> when (intent.getStringExtra("action")) {
+                "toggle" -> graph.timerController.toggle()
+                "stop" -> graph.timerController.stop()
+                else -> graph.startTimer(intent.getIntExtra("minutes", 2))
+            }
             "dev.badgeassistant.SCAN" -> if (intent.getStringExtra("action") == "stop") graph.stopScan() else graph.startScan()
             "dev.badgeassistant.STATE" ->
                 L.i("STATE ${graph.conversation.persona.value.displayName} ${graph.conversation.state.value}")

@@ -82,8 +82,12 @@ class AssistantGraph private constructor(context: Context) {
     /** Settings → My card, and the QR code it puts on the badge. */
     val cardStore = dev.badgeassistant.card.CardStore(context)
     val cardController = dev.badgeassistant.card.CardController(cardStore, scope)
-    /** The full-screen picture on the badge, if any (the speaker timer joins in its own task). */
-    private val badgeScreen: kotlinx.coroutines.flow.StateFlow<dev.badgeassistant.badge.BadgeScreen?> = cardController.showing
+    /** The speaker timer: vibrates at amber, red and zero; stops itself 5 minutes after zero. */
+    val timerController = dev.badgeassistant.timer.TimerController(scope, { pulses -> vibrate(context, pulses) })
+    /** The full-screen picture on the badge, if any: the timer outranks the QR card (design: screen priority). */
+    private val badgeScreen: kotlinx.coroutines.flow.StateFlow<dev.badgeassistant.badge.BadgeScreen?> =
+        kotlinx.coroutines.flow.combine(timerController.timer, cardController.showing) { t, q -> t?.let { dev.badgeassistant.timer.TimerScreen(it) } ?: q }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
 
     /** The Wi-Fi radar: nearby networks and the one the phone is on. */
     val wifiScan = dev.badgeassistant.wifi.WifiScan(context, scope)
@@ -161,7 +165,7 @@ class AssistantGraph private constructor(context: Context) {
             Command.HideStarters -> { starters.setEnabled(false); CommandOutcome.Done("Starters off.") }
             // Wired by their own features.
 
-            is Command.StartTimer -> no
+            is Command.StartTimer -> { startTimer(command.minutes); done } // silent: the owner is about to present
         }
     }
 
@@ -183,6 +187,13 @@ class AssistantGraph private constructor(context: Context) {
     /** Debug/test: stop and restart the wake-word listener, which otherwise holds the phone mic. */
     fun pauseWakeWords() = wake.pause()
     fun resumeWakeWords() { if (conversation.state.value == AvatarState.IDLE) wake.resume() }
+
+    /** Starts the speaker timer on the badge (and ends the QR card). */
+    fun startTimer(minutes: Int) {
+        cardController.hide()
+        realBadge.unpark("speaker timer")
+        timerController.start(minutes)
+    }
 
     /** Puts the QR card or LinkedIn code on the badge; returns the line to say ("Scan away!" or what's missing). */
     fun showCard(which: dev.badgeassistant.card.CardController.Which): String {
@@ -249,7 +260,10 @@ class AssistantGraph private constructor(context: Context) {
             // A side press over the avatar during a talk recording ends and saves it.
             launch {
                 badges.events.filterIsInstance<BadgeEvent.SidePress>().collect {
-                    if (cardController.showing.value != null) {
+                    if (timerController.timer.value != null) {
+                        L.i("side press: pausing/resuming the timer")
+                        timerController.toggle()
+                    } else if (cardController.showing.value != null) {
                         L.i("side press: hiding the QR card")
                         cardController.hide()
                     } else if (liveController.live.value?.kind == dev.badgeassistant.listen.LiveMode.TALK) {
@@ -269,8 +283,10 @@ class AssistantGraph private constructor(context: Context) {
             launch { kotlinx.coroutines.delay(5_000); badgeAsr.warmUp() }
             // Meetings or talks whose summary failed earlier (offline, API error) get another try.
             launch { kotlinx.coroutines.delay(15_000); runCatching { liveController.retryPending() } }
+            // Wake words listen only when idle, and never while the speaker timer runs (protects the talk).
             launch {
-                conversation.state.collect { s -> if (s == AvatarState.IDLE) wake.resume() else wake.pause() }
+                kotlinx.coroutines.flow.combine(conversation.state, timerController.timer) { s, t -> s == AvatarState.IDLE && t == null }
+                    .collect { listen -> if (listen) wake.resume() else wake.pause() }
             }
             launch { wakeSensitivity.level.collect { wake.sensitivityChanged() } }
             // Starter line: only over the idle avatar, never during recordings (RealBadgeLink hides it for
@@ -315,6 +331,10 @@ class AssistantGraph private constructor(context: Context) {
 
     // Every way of starting a turn releases the wake-word mic first, so speech recognition can use it.
     fun trigger(persona: Persona? = null) {
+        if (timerController.timer.value != null) {
+            L.i("timer running: not starting a conversation")
+            return
+        }
         if (conversation.state.value == AvatarState.IDLE) wake.pause()
         conversation.trigger(persona)
     }

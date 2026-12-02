@@ -121,9 +121,11 @@ class RealBadgeLink(
                 if (badge.isChatOpen) badge.chatScreen(false, stillWanted = stillWanted)
                 val w = badge.info?.pictureW ?: 368
                 val h = badge.info?.pictureH ?: 368
-                badge.showFrame(current.frame(w, h, System.currentTimeMillis()), stillWanted = stillWanted)
+                val pushedAt = System.currentTimeMillis()
+                badge.showFrame(current.frame(w, h, pushedAt), stillWanted = stillWanted)
                 shown = null
-                waitForChange(s, current.refreshMs)
+                // A push takes ~1-2 s; wait only what's left of the refresh interval.
+                waitForChange(s, (current.refreshMs - (System.currentTimeMillis() - pushedAt)).coerceAtLeast(1))
                 continue
             }
             if (view == View.RADAR) {

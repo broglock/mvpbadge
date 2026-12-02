@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
     private var showPeople by mutableStateOf(false)
     private var showTools by mutableStateOf(false)
     private var showWifi by mutableStateOf(false)
+    private var showTimer by mutableStateOf(false)
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -78,6 +79,10 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.foundation.layout.Box(Modifier.background(dev.badgeassistant.ui.live.LiveBg).then(inset)) {
                             dev.badgeassistant.ui.people.PeopleScreen(graph.memoryStore, onOpen = { graph.liveController.retryPending() }) { showPeople = false }
                         }
+                    } else if (showTimer) {
+                        androidx.compose.foundation.layout.Box(Modifier.background(androidx.compose.ui.graphics.Color.Black).then(inset)) {
+                            dev.badgeassistant.ui.timer.TimerPhoneScreen(graph.timerController, onStart = { graph.startTimer(it) }) { showTimer = false }
+                        }
                     } else if (showWifi) {
                         androidx.compose.foundation.layout.Box(Modifier.background(androidx.compose.ui.graphics.Color(dev.badgeassistant.scan.RadarPainter.BG)).then(inset)) {
                             dev.badgeassistant.ui.scan.WifiScanScreen(graph.wifiScan, onStart = { graph.startWifiScan() }) { showWifi = false }
@@ -94,6 +99,9 @@ class MainActivity : ComponentActivity() {
                                         toolStatus = graph.showCard(dev.badgeassistant.card.CardController.Which.LINKEDIN)
                                     },
                                     dev.badgeassistant.ui.tools.Tool("Hide the code", "Back to the avatar.") { graph.cardController.hide(); toolStatus = null },
+                                    dev.badgeassistant.ui.tools.Tool("Speaker timer", "A countdown ring on the badge for your talk; the side button pauses it.") {
+                                        showTools = false; showTimer = true
+                                    },
                                     dev.badgeassistant.ui.tools.Tool("Scan Wi-Fi", "Checks networks around you and the one you're on, about 30 seconds.") {
                                         showTools = false; showWifi = true; graph.startWifiScan()
                                     },
