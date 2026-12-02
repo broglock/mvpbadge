@@ -46,8 +46,8 @@ object ContactMatch {
     }
 
     private fun sameRelation(said: String, saved: String): Boolean {
-        val a = said.lowercase().trim().split(Regex("""\s+""")).last()
-        val b = saved.lowercase().trim().split(Regex("""\s+""")).last()
+        val a = dev.badgeassistant.core.Relations.normalise(said)
+        val b = dev.badgeassistant.core.Relations.normalise(saved)
         return a == b || SAME.any { a in it && b in it }
     }
 }

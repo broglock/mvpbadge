@@ -103,4 +103,14 @@ class CommandMatcherTest {
         assertEquals(Command.ScanWifi, CommandMatcher.match("Well, that was fun. Scan the wifi."))
         assertNull(CommandMatcher.match("I updated my LinkedIn yesterday."))
     }
+
+    // Owner, 2026-12-02: "allow me to add my dog, son in law, daughter".
+    @Test fun inLawsPetsAndChildren() {
+        assertEquals(Command.Meet("Mark", "son in law"), CommandMatcher.match("meet my son in law Mark"))
+        assertEquals(Command.Meet("Mark", "son in law"), CommandMatcher.match("this is my son-in-law, Mark."))
+        assertEquals(Command.Meet("Rex", "dog"), CommandMatcher.match("this is my dog Rex"))
+        assertEquals(Command.Meet("Emma", "daughter"), CommandMatcher.match("meet my daughter Emma"))
+        assertTrue(Relations.known("my son-in-law")); assertTrue(Relations.known("My dog")); assertTrue(Relations.known("daughter"))
+        assertFalse(Relations.known("my pal"))
+    }
 }

@@ -43,4 +43,12 @@ class CloseContactsTest {
         m = m.withoutContact("a")
         assertTrue(m.contacts.isEmpty())
     }
+
+    @Test fun inLawsAndPetsMatchTheirSavedRelation() {
+        val mark = CloseContact("m", "Mark", "", "my son-in-law", "notes")
+        val rex = CloseContact("r", "Rex", "", "my dog", "notes")
+        assertEquals(mark, ContactMatch.find(CommandMatcher.match("this is my son in law Mark") as Command.Meet, listOf(mark, rex)))
+        assertEquals(rex, ContactMatch.find(CommandMatcher.match("meet my dog Rex") as Command.Meet, listOf(mark, rex)))
+        assertNull(ContactMatch.find(Command.Meet("Mark", "son"), listOf(mark))) // a son isn't a son-in-law
+    }
 }

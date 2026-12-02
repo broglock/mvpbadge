@@ -40,7 +40,19 @@ object Relations {
         "brother", "sister", "neighbour", "neighbor", "grandma", "grandpa", "aunt", "uncle", "cousin",
         "girlfriend", "boyfriend", "fiance", "fiancee", "spouse", "niece", "nephew", "grandson", "granddaughter",
         "grandmother", "grandfather", "kid", "stepson", "stepdaughter", "boss",
+        "dog", "cat", "puppy", "pup", "kitten", "pet",
     )
+
+    /** "my son-in-law" → "son in law", "My Dog" → "dog": how relationships are compared. */
+    fun normalise(s: String): String =
+        s.lowercase().replace("é", "e").replace(Regex("[^a-z]+"), " ").trim().removePrefix("my ").trim()
+
+    /** True if LiLi can recognise this relationship when it's said: one of [WORDS], or "<word> in law". */
+    fun known(s: String): Boolean {
+        val n = normalise(s)
+        val parts = n.split(' ')
+        return n in WORDS || (parts.size == 3 && parts[0] in WORDS && parts[1] == "in" && parts[2] == "law")
+    }
 }
 
 /** Recognises meet / recording commands and goodbyes in recognised speech. */
@@ -167,8 +179,11 @@ object CommandMatcher {
     private fun close(original: List<String>): Command.Meet? {
         val lower = original.map { it.lowercase() }
         val at = (0 until lower.size - 1).firstOrNull { lower[it] == "my" && lower[it + 1] in Relations.WORDS } ?: return null
-        val relation = lower[at + 1]
-        val rest = original.filterIndexed { i, _ -> i != at && i != at + 1 }
+        // "my son in law Mark" (the hyphens of "son-in-law" are already gone).
+        val inLaw = lower.getOrNull(at + 2) == "in" && lower.getOrNull(at + 3) == "law"
+        val relation = if (inLaw) "${lower[at + 1]} in law" else lower[at + 1]
+        val used = if (inLaw) at..at + 3 else at..at + 1
+        val rest = original.filterIndexed { i, _ -> i !in used }
         val restLower = rest.map { it.lowercase() }
         val prefix = INTRO_PREFIXES.firstOrNull { p -> restLower.size >= p.size && restLower.subList(0, p.size) == p }
         val name = rest.drop(prefix?.size ?: 0)
