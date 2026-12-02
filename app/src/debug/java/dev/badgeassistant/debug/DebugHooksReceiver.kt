@@ -33,6 +33,8 @@ class DebugHooksReceiver : BroadcastReceiver() {
             "dev.badgeassistant.CANCEL" -> graph.conversation.cancel()
             "dev.badgeassistant.INTRO" -> graph.playIntro()
             // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.SCAN --es action start|stop
+            // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.WIFI_SCAN
+            "dev.badgeassistant.WIFI_SCAN" -> graph.startWifiScan()
             "dev.badgeassistant.SCAN" -> if (intent.getStringExtra("action") == "stop") graph.stopScan() else graph.startScan()
             "dev.badgeassistant.STATE" ->
                 L.i("STATE ${graph.conversation.persona.value.displayName} ${graph.conversation.state.value}")

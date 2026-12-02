@@ -85,6 +85,12 @@ class AssistantGraph private constructor(context: Context) {
     /** The full-screen picture on the badge, if any (the speaker timer joins in its own task). */
     private val badgeScreen: kotlinx.coroutines.flow.StateFlow<dev.badgeassistant.badge.BadgeScreen?> = cardController.showing
 
+    /** The Wi-Fi radar: nearby networks and the one the phone is on. */
+    val wifiScan = dev.badgeassistant.wifi.WifiScan(context, scope)
+    /** Either scan shows the radar on the badge. */
+    private val radarOn = kotlinx.coroutines.flow.combine(trackerScan.running, wifiScan.running) { t, w -> t || w }
+        .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
     private val liveKind = liveController.live
         .map { it?.kind }
         .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
@@ -92,9 +98,10 @@ class AssistantGraph private constructor(context: Context) {
     private val badges = MirrorBadgeLink(
         badge,
         RealBadgeLink(
-            realBadge, frames, scope, badgeMode.mode, trackerScan.running,
+            realBadge, frames, scope, badgeMode.mode, radarOn,
             radarFrame = { w, h, sweep ->
-                dev.badgeassistant.scan.RadarPainter.badgeFrame(w, h, sweep, trackerScan.sightings.value, System.currentTimeMillis())
+                if (wifiScan.running.value) dev.badgeassistant.scan.RadarPainter.wifiFrame(w, h, sweep, wifiScan.nets.value, System.currentTimeMillis())
+                else dev.badgeassistant.scan.RadarPainter.badgeFrame(w, h, sweep, trackerScan.sightings.value, System.currentTimeMillis())
             },
             live = liveKind,
             screen = badgeScreen,
@@ -122,8 +129,9 @@ class AssistantGraph private constructor(context: Context) {
             Command.ShowCard -> CommandOutcome.Done(showCard(dev.badgeassistant.card.CardController.Which.CARD))
             Command.ShowLinkedIn -> CommandOutcome.Done(showCard(dev.badgeassistant.card.CardController.Which.LINKEDIN))
             Command.HideCard -> { cardController.hide(); done }
+            Command.ScanWifi -> { startWifiScan(); CommandOutcome.Done("Scanning Wi-Fi.") }
             // Wired by their own features.
-            Command.ScanWifi,
+
             is Command.StartTimer, Command.ShowStarters, Command.HideStarters -> no
         }
     }
@@ -160,11 +168,21 @@ class AssistantGraph private constructor(context: Context) {
         trackerScan.start()
     }
 
+    /** Starts the ~30 s Wi-Fi sweep (radar on the badge), then speaks its summary. */
+    fun startWifiScan() {
+        realBadge.unpark("Wi-Fi scan")
+        wifiScan.start { result -> speakAside(dev.badgeassistant.wifi.WifiVoice.summary(result, conversation.persona.value)) }
+    }
+
     /** Stops the scan and has the badge speak a summary of what it found, in the current persona's voice. */
     fun stopScan() {
         val sightings = trackerScan.sightings.value
         trackerScan.stop()
-        val line = dev.badgeassistant.scan.ScanVoice.summary(sightings, conversation.persona.value)
+        speakAside(dev.badgeassistant.scan.ScanVoice.summary(sightings, conversation.persona.value))
+    }
+
+    /** Speaks one line on the badge outside a conversation (scan summaries). */
+    private fun speakAside(line: String) {
         scope.launch {
             // Open the badge's chat screen so its speaker connects, wait for the A2DP link, speak,
             // then let the badge return to the avatar. If no badge, this just speaks on the phone.

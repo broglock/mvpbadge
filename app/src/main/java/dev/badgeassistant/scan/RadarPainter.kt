@@ -48,7 +48,13 @@ object RadarPainter {
      * @param sweepDeg sweep position, 0 = up, clockwise.
      * @param nowMs used to fade devices not heard for a while.
      */
-    fun draw(c: Canvas, cx: Float, cy: Float, r: Float, sweepDeg: Float, sightings: List<Sighting>, nowMs: Long, fill: Boolean = true) {
+    /** One dot on the radar: [key] fixes its bearing, [rssi] its distance. */
+    data class Blip(val key: String, val rssi: Int, val severity: Severity, val lastSeenMs: Long)
+
+    fun draw(c: Canvas, cx: Float, cy: Float, r: Float, sweepDeg: Float, sightings: List<Sighting>, nowMs: Long, fill: Boolean = true) =
+        drawBlips(c, cx, cy, r, sweepDeg, sightings.map { Blip(it.address, it.rssiLast, Risk.assess(it).severity, it.lastSeenMs) }, nowMs, fill)
+
+    fun drawBlips(c: Canvas, cx: Float, cy: Float, r: Float, sweepDeg: Float, blips: List<Blip>, nowMs: Long, fill: Boolean = true) {
         if (fill) {
             p.style = Paint.Style.FILL
             p.shader = RadialGradient(cx, cy, r, Color.rgb(8, 40, 44), BG, Shader.TileMode.CLAMP)
@@ -83,9 +89,9 @@ object RadarPainter {
         c.drawLine(cx, cy, cx + r * sin(a).toFloat(), cy - r * cos(a).toFloat(), p)
         // blips
         p.style = Paint.Style.FILL
-        for (s in sightings) {
-            val ang = RadarPlot.angle(s.address)
-            val d = RadarPlot.distance(s.rssiLast) * r * 0.96f
+        for (s in blips) {
+            val ang = RadarPlot.angle(s.key)
+            val d = RadarPlot.distance(s.rssi) * r * 0.96f
             val ar = Math.toRadians(ang.toDouble())
             val x = cx + d * sin(ar).toFloat()
             val y = cy - d * cos(ar).toFloat()
@@ -94,8 +100,8 @@ object RadarPainter {
             val glow = 1f - (behind / 360f) * 0.7f
             val stale = ((nowMs - s.lastSeenMs) / 30_000f).coerceIn(0f, 0.7f) // fades if not heard for a while
             val alpha = (255 * glow * (1f - stale)).toInt().coerceIn(40, 255)
-            val col = colorFor(s)
-            val sev = Risk.assess(s).severity
+            val sev = s.severity
+            val col = color(sev)
             val size = r * if (sev == Severity.HIGH || sev == Severity.MEDIUM) 0.05f else 0.032f
             p.color = withAlpha(col, alpha / 3)
             c.drawCircle(x, y, size * 2.2f, p)
@@ -135,6 +141,29 @@ object RadarPainter {
         t.typeface = Typeface.DEFAULT
         t.color = Color.rgb(150, 190, 200)
         c.drawText("${sightings.size} devices", w / 2f, h * 0.835f, t)
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 70, out)
+        bmp.recycle()
+        return out.toByteArray()
+    }
+
+    /** The Wi-Fi radar frame: same layout, dots are access points, counts are networks. */
+    fun wifiFrame(w: Int, h: Int, sweepDeg: Float, nets: List<dev.badgeassistant.wifi.WifiNet>, nowMs: Long): ByteArray {
+        val findings = dev.badgeassistant.wifi.WifiRisk.assess(nets).associateBy { it.net.bssid }
+        val blips = nets.map { n -> Blip(n.bssid, n.rssi, findings[n.bssid]?.severity ?: Severity.LOW, nowMs) }
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(BG)
+        drawBlips(c, w / 2f, h * 0.40f, w * 0.31f, sweepDeg, blips, nowMs)
+        val high = blips.count { it.severity == Severity.HIGH }
+        val medium = blips.count { it.severity == Severity.MEDIUM }
+        val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER; textSize = w * 0.058f
+        }
+        t.color = if (high > 0) HIGH else if (medium > 0) MEDIUM else SWEEP
+        c.drawText(when { high > 0 -> "$high high-risk Wi-Fi"; medium > 0 -> "$medium Wi-Fi to check"; else -> "Scanning Wi-Fi" }, w / 2f, h * 0.785f, t)
+        t.textSize = w * 0.042f; t.typeface = Typeface.DEFAULT; t.color = Color.rgb(150, 190, 200)
+        c.drawText("${nets.size} networks", w / 2f, h * 0.835f, t)
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 70, out)
         bmp.recycle()

@@ -55,8 +55,15 @@ class WifiRiskTest {
     }
 
     @Test fun otherMakerTwinIsMedium() {
-        val nets = (1..4).map { net("Conf", "00:11:22:00:00:0$it") } + net("Conf", "66:77:88:00:00:09")
-        assertEquals(Severity.MEDIUM, sev(WifiRisk.assess(nets), "66:77:88:00:00:09"))
+        val nets = (1..4).map { net("Conf", "00:11:22:00:00:0$it") } + net("Conf", "64:77:88:00:00:09")
+        assertEquals(Severity.MEDIUM, sev(WifiRisk.assess(nets), "64:77:88:00:00:09"))
+    }
+
+    // Device, 2026-12-02: a home router's extra radios use made-up (locally administered) addresses.
+    @Test fun routerExtraRadiosAreNormal() {
+        val nets = listOf(net("BELL051", "0C:AC:8A:00:00:01"), net("BELL051", "0E:AC:8A:00:00:02"),
+            net("BELL051", "0E:AC:8A:00:00:03"), net("BELL051", "12:92:4A:00:00:04"))
+        assertTrue(WifiRisk.assess(nets).none { it.severity == Severity.MEDIUM || it.severity == Severity.HIGH })
     }
 
     @Test fun baitNameIsMedium() {

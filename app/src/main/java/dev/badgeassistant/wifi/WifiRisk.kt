@@ -45,8 +45,9 @@ object WifiRisk {
                     add(it, Severity.HIGH, "A copy of \"${it.ssid}\" with weaker security (${it.security.label}) than the real one: likely an evil twin.")
                 }
             }
-            // A different maker's hardware among a venue's access points.
-            val byMaker = same.groupBy { it.oui }
+            // A different maker's hardware among a venue's access points. Made-up (locally administered)
+            // addresses carry no maker — routers and mesh units use them for extra radios — so they're left out.
+            val byMaker = same.filterNot { it.randomised }.groupBy { it.oui }
             if (byMaker.size >= 2) {
                 val most = byMaker.values.maxOf { it.size }
                 if (byMaker.values.count { it.size == most } == 1) {

@@ -50,6 +50,12 @@ Design: [docs/design.md](docs/design.md). Badge protocol: [docs/zrun-protocol.md
 - **Proactive watch:** turn on "Watch for trackers in the background" in Settings to scan every few minutes even when the app is closed; a high-importance notification fires when a high- or medium-risk device appears, and tapping it opens the scan.
 - **Scan logs for review:** each scan is saved as JSON in `Android/data/dev.badgeassistant/files/scans/` so severity rules can be set from real results.
 
+### Wi-Fi radar
+- **Start:** say "LiLi, scan Wi-Fi" (or "check the Wi-Fi"), or Badge tools → Scan Wi-Fi. About 30 seconds, with the radar on the badge, then a spoken summary in the same style as the tracker scan.
+- **Your connection first:** whether the network you're on is open, a suspicious copy, or intercepting secure web traffic (one HTTPS connection to a well-known site; a sign-in page before you're online is reported as such, not as an attack), and whether its access point switched to other hardware or weaker security mid-scan.
+- **Nearby networks:** High for a copy of a network with weaker security (likely evil twin) or one device posing as many networks with bait names (WiFi Pineapple style); Medium for open, WEP or WPA/TKIP networks, a network name also broadcast by a different maker's hardware, or bait-style names ("Free Conference WiFi"); Low for WPS. A venue's many identical access points, and a router's extra radios, are normal.
+- **Details:** tap any network for its address, maker prefix, security, channel and signal; Copy or Copy all for investigation.
+
 ### "Who are you?" intro
 - **Videos:** a spoken intro as the owner (Microsoft MVP, Cyber Security), ending on a QR code for simple-security.ca. Versions: the shield character (v1), cyberpunk netrunner (v3, current), photorealistic (v4) and anime ninja (v5). Each has short clips sized for the badge. See [assets/whoami/README.md](assets/whoami/README.md).
 
