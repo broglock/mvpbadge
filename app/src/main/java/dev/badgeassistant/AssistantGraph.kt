@@ -91,6 +91,11 @@ class AssistantGraph private constructor(context: Context) {
     private val radarOn = kotlinx.coroutines.flow.combine(trackerScan.running, wifiScan.running) { t, w -> t || w }
         .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
 
+    /** Conversation starter lines under the idle avatar (Settings). */
+    val starters = dev.badgeassistant.starter.StarterStore(context)
+    /** The starter line to draw now, or null (off, no lines, or something else on the badge). */
+    private val caption = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     private val liveKind = liveController.live
         .map { it?.kind }
         .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
@@ -105,6 +110,8 @@ class AssistantGraph private constructor(context: Context) {
             },
             live = liveKind,
             screen = badgeScreen,
+            caption = caption,
+            captionFrame = { jpeg, text -> dev.badgeassistant.starter.CaptionPainter.paint(jpeg, text) },
         ),
     )
 
@@ -147,9 +154,14 @@ class AssistantGraph private constructor(context: Context) {
             Command.ShowLinkedIn -> CommandOutcome.Done(showCard(dev.badgeassistant.card.CardController.Which.LINKEDIN))
             Command.HideCard -> { cardController.hide(); done }
             Command.ScanWifi -> { startWifiScan(); CommandOutcome.Done("Scanning Wi-Fi.") }
+            Command.ShowStarters -> {
+                starters.setEnabled(true)
+                CommandOutcome.Done(if (starters.lines.value.any { it.isNotBlank() }) "Starters on." else "Starters on. Add some lines in Settings first.")
+            }
+            Command.HideStarters -> { starters.setEnabled(false); CommandOutcome.Done("Starters off.") }
             // Wired by their own features.
 
-            is Command.StartTimer, Command.ShowStarters, Command.HideStarters -> no
+            is Command.StartTimer -> no
         }
     }
 
@@ -261,6 +273,15 @@ class AssistantGraph private constructor(context: Context) {
                 conversation.state.collect { s -> if (s == AvatarState.IDLE) wake.resume() else wake.pause() }
             }
             launch { wakeSensitivity.level.collect { wake.sensitivityChanged() } }
+            // Starter line: only over the idle avatar, never during recordings (RealBadgeLink hides it for
+            // conversations, scans and full screens; parked means the badge's own video). Checked each second.
+            launch {
+                while (true) {
+                    caption.value = if (starters.enabled.value && liveController.live.value == null && !realBadge.parked.value)
+                        dev.badgeassistant.starter.StarterRotation.current(starters.lines.value, System.currentTimeMillis()) else null
+                    kotlinx.coroutines.delay(1_000)
+                }
+            }
             // A new conversation covers the QR card, which then simply ends (the card's own command runs inside one).
             launch {
                 var prev = AvatarState.IDLE

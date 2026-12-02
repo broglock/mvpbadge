@@ -21,6 +21,10 @@ Design: [docs/design.md](docs/design.md). Badge protocol: [docs/zrun-protocol.md
   - A side-button press parks the badge on that video until it is pressed again. While it's parked, a "Show avatar on badge" button brings the avatar back.
   - Large uploads work, and picking the clip already on the badge doesn't re-upload it.
 
+### Conversation starters
+- **Settings → Conversation starters:** write a few lines ("Ask me about Sentinel", "Microsoft MVP · Security") and switch it on (off by default), or say "show my starters" / "hide my starters".
+- **On the badge:** the line sits in a dark band under the idle avatar and rotates every 30 seconds. It hides during conversations, meetings, recordings, scans, the QR card and the timer, and while the badge shows its own video.
+
 ### Sound board
 - 17 original synthesized sounds play on the badge speaker:
   - **Cyber:** access granted/denied, threat blocked, red alert, scan, firewall up and more.

@@ -48,6 +48,7 @@ fun SettingsScreen(
     conversations: ConversationsStore,
     wakeSensitivity: WakeSensitivityStore,
     card: dev.badgeassistant.card.CardStore,
+    starters: dev.badgeassistant.starter.StarterStore,
     onDone: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
@@ -74,6 +75,8 @@ fun SettingsScreen(
 
         val style by homeStyle.style.collectAsState()
         dev.badgeassistant.card.MyCardSection(card)
+
+        dev.badgeassistant.starter.StartersSection(starters)
 
         val wakeLevel by wakeSensitivity.level.collectAsState()
         Text("Wake word sensitivity")
