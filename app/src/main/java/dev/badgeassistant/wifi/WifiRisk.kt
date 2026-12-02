@@ -16,23 +16,29 @@ object WifiRisk {
     /** Names that lure people onto a network. Kept in one place. */
     val BAIT: List<Regex> = listOf(
         """\bfree\b""", """^free[_\- ]""", """[_\- ]free\b""", """^attwifi$""", """^xfinitywifi$""", """starbucks""",
-        """airport""", """\b(delta|united|american|aircanada|westjet|lufthansa)[_\- ]?wi-?fi\b""", """guest[_\- ]?wi-?fi""",
-        """conference[_\- ]?wi-?fi""", """hotel[_\- ]?wi-?fi""",
+        """airport""", """\b(delta|united|american|aircanada|westjet|lufthansa)[_\- ]?wi-?fi\b""",
     ).map { Regex(it, RegexOption.IGNORE_CASE) }
 
     private const val PINEAPPLE_NAMES = 5
+    private const val ODD_ONE_OUT = 2
 
     fun isBait(ssid: String) = BAIT.any { it.containsMatchIn(ssid) }
 
-    fun assess(nets: List<WifiNet>): List<WifiFinding> {
-        val unique = nets.distinctBy { it.bssid.uppercase() }
-        val reasons = unique.associate { it.bssid to mutableListOf<Pair<Severity, String>>() }
-        fun add(n: WifiNet, s: Severity, why: String) { reasons.getValue(n.bssid) += s to why }
+    /** One entry per access point and name: a WiFi Pineapple sends many names from one address. */
+    fun key(n: WifiNet) = n.bssid.uppercase() + "|" + n.ssid
 
-        // One radio broadcasting many names, one of them bait.
+    /** "Conf-Staff" and "Conf" share the stem "conf": related names, not a device posing as many networks. */
+    private fun stem(name: String) = name.lowercase().split(Regex("[^a-z0-9]+")).firstOrNull { it.isNotBlank() } ?: name.lowercase()
+
+    fun assess(nets: List<WifiNet>): List<WifiFinding> {
+        val unique = nets.distinctBy { key(it) }
+        val reasons = unique.associate { key(it) to mutableListOf<Pair<Severity, String>>() }
+        fun add(n: WifiNet, s: Severity, why: String) { reasons.getValue(key(n)) += s to why }
+
+        // One radio broadcasting many unrelated names, one of them bait.
         unique.groupBy { it.family }.values.forEach { radio ->
             val names = radio.filterNot { it.hidden }.map { it.ssid }.toSet()
-            if (names.size >= PINEAPPLE_NAMES && names.any(::isBait)) {
+            if (names.map(::stem).toSet().size >= PINEAPPLE_NAMES && names.any(::isBait)) {
                 radio.forEach { add(it, Severity.HIGH, "One device is posing as ${names.size} different networks, including bait names (a WiFi Pineapple does this).") }
             }
         }
@@ -47,11 +53,12 @@ object WifiRisk {
             }
             // A different maker's hardware among a venue's access points. Made-up (locally administered)
             // addresses carry no maker — routers and mesh units use them for extra radios — so they're left out.
+            // Only a lone odd one out (1-2 access points beside 3+): big venues mix several hardware ranges.
             val byMaker = same.filterNot { it.randomised }.groupBy { it.oui }
             if (byMaker.size >= 2) {
                 val most = byMaker.values.maxOf { it.size }
-                if (byMaker.values.count { it.size == most } == 1) {
-                    byMaker.values.filter { it.size < most }.flatten().forEach {
+                if (most >= 3 && byMaker.values.count { it.size == most } == 1) {
+                    byMaker.values.filter { it.size <= ODD_ONE_OUT }.flatten().forEach {
                         add(it, Severity.MEDIUM, "\"${it.ssid}\" is also broadcast by different hardware (${it.oui}) than its other access points.")
                     }
                 }
@@ -71,7 +78,7 @@ object WifiRisk {
         }
 
         return unique.mapNotNull { n ->
-            val list = reasons.getValue(n.bssid)
+            val list = reasons.getValue(key(n))
             if (list.isEmpty()) null else WifiFinding(n, list.minOf { it.first }, list.map { it.second }.distinct())
         }
     }

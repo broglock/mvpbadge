@@ -84,4 +84,28 @@ class WifiRiskTest {
         val nets = (1..40).map { net("Venue", "00:11:22:00:00:%02x".format(it)) }
         assertTrue(WifiRisk.assess(nets).none { it.severity != Severity.INFO })
     }
+
+    // Review 2026-12-02: PineAP sends all its names from one address.
+    @Test fun pineappleOneAddressManyNames() {
+        val names = listOf("Free Conference WiFi", "attwifi", "Starbucks WiFi", "HomeNet", "Airport_Free")
+        val f = WifiRisk.assess(names.map { net(it, "02:aa:bb:00:00:01", "[ESS]") })
+        assertEquals(5, f.count { it.severity == Severity.HIGH })
+    }
+
+    @Test fun venueRadioWithRelatedNamesIsNotPineapple() {
+        val names = listOf("Conf", "Conf-Staff", "Conf-Guest", "eduroam", "Free Hotel WiFi")
+        val f = WifiRisk.assess(names.mapIndexed { i, n -> net(n, "00:11:22:00:00:0$i") })
+        assertTrue(f.none { it.severity == Severity.HIGH })
+    }
+
+    @Test fun enterpriseMultiPrefixIsNormal() {
+        val nets = (1..20).map { net("Venue", "00:11:22:00:00:%02x".format(it)) } +
+            (1..12).map { net("Venue", "00:33:44:00:00:%02x".format(it)) } + (1..8).map { net("Venue", "00:55:66:00:00:%02x".format(it)) }
+        assertTrue(WifiRisk.assess(nets).none { it.severity == Severity.MEDIUM || it.severity == Severity.HIGH })
+    }
+
+    @Test fun venueNamesAreNotBait() {
+        listOf("Conference WiFi", "Hotel WiFi", "Guest WiFi").forEach { assertFalse(it, WifiRisk.isBait(it)) }
+        assertTrue(WifiRisk.isBait("Free Conference WiFi"))
+    }
 }

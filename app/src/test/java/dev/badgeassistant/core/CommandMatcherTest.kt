@@ -68,9 +68,11 @@ class CommandMatcherTest {
     @Test fun relationIsExtracted() {
         assertEquals(Command.Meet("Anna", "wife"), CommandMatcher.match("meet my wife Anna"))
         assertEquals(Command.Meet("Anna", "wife"), CommandMatcher.match("this is Anna my wife"))
+        assertEquals(Command.Meet("Sam", "girlfriend"), CommandMatcher.match("meet my girlfriend Sam"))
+        assertEquals(Command.Meet("Lea", "niece"), CommandMatcher.match("this is my niece Lea"))
         assertEquals(Command.Meet("Keith", "neighbour"), CommandMatcher.match("say hi to Keith, my neighbour."))
-        assertEquals(Command.Meet("Anna", "wife"), CommandMatcher.match("my wife Anna"))
-        assertEquals(Command.Meet("Anna", "wife"), CommandMatcher.match("Anna, my wife."))
+        assertEquals(Command.Meet("Anna", "wife", introduced = false), CommandMatcher.match("my wife Anna"))
+        assertEquals(Command.Meet("Anna", "wife", introduced = false), CommandMatcher.match("Anna, my wife."))
         assertEquals(Command.Meet("Anna", "wife"), CommandMatcher.match("this is my wife, Anna"))
         assertEquals(Command.Meet("John", null), CommandMatcher.match("meet my friend John"))
     }

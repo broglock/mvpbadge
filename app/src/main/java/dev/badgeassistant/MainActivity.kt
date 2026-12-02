@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
                                         showTools = false; showTimer = true
                                     },
                                     dev.badgeassistant.ui.tools.Tool("Scan Wi-Fi", "Checks networks around you and the one you're on, about 30 seconds.") {
-                                        showTools = false; showWifi = true; graph.startWifiScan()
+                                        showTools = false; showWifi = true // its Scan button asks for location permission first
                                     },
                                 ),
                                 toolStatus,

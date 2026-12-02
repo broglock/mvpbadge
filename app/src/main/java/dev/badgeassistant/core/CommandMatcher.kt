@@ -4,8 +4,12 @@ import dev.badgeassistant.memory.NameMatch
 
 /** A spoken command handled by the app instead of a normal reply. */
 sealed interface Command {
-    /** An introduction; [relation] ("wife", "neighbour") when the owner said how they know them. */
-    data class Meet(val name: String, val relation: String? = null) : Command
+    /**
+     * An introduction; [relation] ("wife", "neighbour") when the owner said how they know them. [introduced] is false
+     * for lines with no "meet"/"this is"/"say hi to" ("Anna, my wife", but also "call my mom"): those may only
+     * greet a close contact, never start a networking meeting.
+     */
+    data class Meet(val name: String, val relation: String? = null, val introduced: Boolean = true) : Command
     data object StartRecording : Command
     data object StopRecording : Command
     data object ShowCard : Command
@@ -34,6 +38,8 @@ object Relations {
     val WORDS = setOf(
         "wife", "husband", "partner", "son", "daughter", "mum", "mom", "mother", "dad", "father",
         "brother", "sister", "neighbour", "neighbor", "grandma", "grandpa", "aunt", "uncle", "cousin",
+        "girlfriend", "boyfriend", "fiance", "fiancee", "spouse", "niece", "nephew", "grandson", "granddaughter",
+        "grandmother", "grandfather", "kid", "stepson", "stepdaughter", "boss",
     )
 }
 
@@ -155,7 +161,7 @@ object CommandMatcher {
         val prefix = INTRO_PREFIXES.firstOrNull { p -> restLower.size >= p.size && restLower.subList(0, p.size) == p }
         val name = rest.drop(prefix?.size ?: 0)
         if (name.size !in 1..2 || name.any { it.lowercase() in NAME_ENDS || it.lowercase() in NOT_NAMES }) return null
-        return Command.Meet(name.joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) }, relation)
+        return Command.Meet(name.joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) }, relation, introduced = prefix != null)
     }
 
     fun stopRecordingInTranscript(text: String): Boolean {
@@ -188,7 +194,7 @@ object CommandMatcher {
 
     private fun words(s: String, lower: Boolean): List<String> =
         (if (lower) s.lowercase() else s)
-            .replace("'", "").replace("’", "")
+            .replace("'", "").replace("’", "").replace("é", "e").replace("É", "E")
             .replace(Regex("[^A-Za-z0-9 ]"), " ")
             .split(' ').filter { it.isNotBlank() }
 }

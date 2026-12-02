@@ -4,6 +4,7 @@ import dev.badgeassistant.core.Persona
 import dev.badgeassistant.scan.Severity
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class WifiVoiceTest {
@@ -37,5 +38,20 @@ class WifiVoiceTest {
 
     @Test fun locationOffExplains() {
         assertTrue(WifiVoice.summary(WifiScanResult.Failed(Why.LOCATION_OFF), Persona.LILI).lowercase().contains("location"))
+    }
+
+    // Review 2026-12-02: a venue's 40 access points are one network.
+    @Test fun countsNetworksNotAccessPoints() {
+        val many = (1..40).map { WifiFinding(WifiNet("Venue", "00:11:22:00:00:%02x".format(it), "[ESS]", -60, 2437), Severity.MEDIUM, listOf("open")) }
+        val line = WifiVoice.summary(WifiScanResult.Done(many, null, networks = 1), Persona.LILI)
+        assertTrue(line, line.contains("1 network "))
+    }
+
+    @Test fun noPermissionExplains() {
+        assertTrue(WifiVoice.summary(WifiScanResult.Failed(Why.NO_PERMISSION), Persona.LILI).lowercase().contains("permission"))
+    }
+
+    @Test fun nothingSeenIsNeverAllClear() {
+        assertEquals(Why.THROTTLED_NO_RESULTS, (WifiVoice.outcome(emptyList(), emptyList(), null) as WifiScanResult.Failed).why)
     }
 }

@@ -39,7 +39,9 @@ object ConnectionCheck {
         }
         if (now.security == Security.OPEN) reasons += Severity.MEDIUM to "You're on an open network: others nearby can see unencrypted traffic."
         ours.zipWithNext().forEach { (a, b) ->
-            if (a.bssid.uppercase().take(8) != b.bssid.uppercase().take(8)) {
+            // Made-up (locally administered) addresses carry no maker: a router's extra radios use them.
+            val madeUp = listOf(a, b).any { (it.bssid.take(2).toIntOrNull(16) ?: 0) and 0x02 != 0 }
+            if (!madeUp && a.bssid.uppercase().take(8) != b.bssid.uppercase().take(8)) {
                 reasons += Severity.MEDIUM to "During the scan your access point switched to different hardware (${b.bssid.uppercase().take(8)})."
             }
             if (a.security.strong && !b.security.strong || a.security.ordinal > b.security.ordinal && !b.security.strong) {
@@ -47,6 +49,8 @@ object ConnectionCheck {
             }
         }
         if (reasons.isEmpty()) reasons += Severity.INFO to "Protected (${now.security.label}) and secure traffic checks out."
-        return ConnectionReport(now.ssid, reasons.minOf { it.first }, reasons.map { it.second }.distinct())
+        // Worst first: the first reason is the one spoken.
+        val sorted = reasons.sortedBy { it.first.ordinal }
+        return ConnectionReport(now.ssid, sorted.first().first, sorted.map { it.second }.distinct())
     }
 }

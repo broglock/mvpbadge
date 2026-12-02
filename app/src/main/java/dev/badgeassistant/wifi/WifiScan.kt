@@ -47,6 +47,9 @@ class WifiScan(private val context: Context, private val scope: CoroutineScope) 
 
     @SuppressLint("MissingPermission")
     private suspend fun sweep(): WifiScanResult {
+        if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return WifiScanResult.Failed(Why.NO_PERMISSION)
+        }
         val lm = context.getSystemService(LocationManager::class.java)
         if (!lm.isLocationEnabled) return WifiScanResult.Failed(Why.LOCATION_OFF)
         if (!wifi.isWifiEnabled && !wifi.isScanAlwaysAvailable) return WifiScanResult.Failed(Why.WIFI_OFF)
@@ -61,16 +64,15 @@ class WifiScan(private val context: Context, private val scope: CoroutineScope) 
                 if (!ok) L.i("wifi: scan request refused (throttled), using the latest results")
             }
             // Results Android already had count if they're recent (another app's scan, or ours).
-            fresh(startedAt).forEach { seen[it.bssid.uppercase()] = it }
+            fresh(startedAt).forEach { seen[WifiRisk.key(it)] = it }
             _nets.value = seen.values.toList()
             sample()?.let { samples += it }
             delay(SAMPLE_MS.toLong())
         }
-        if (seen.isEmpty() && !anyScanStarted) return WifiScanResult.Failed(Why.THROTTLED_NO_RESULTS)
+        if (!anyScanStarted) L.i("wifi: every scan request was refused")
         val nets = seen.values.toList()
-        val findings = WifiRisk.assess(nets)
-        val interception = if (samples.isNotEmpty()) InterceptionCheck.run(context) else Interception.Unknown("not on Wi-Fi")
-        return WifiScanResult.Done(findings, ConnectionCheck.assess(samples, findings, interception), nets.size)
+        val interception = if (samples.isNotEmpty() && nets.isNotEmpty()) InterceptionCheck.run(context) else null
+        return WifiVoice.outcome(nets, samples, interception)
     }
 
     fun stop() { job?.cancel(); _running.value = false }

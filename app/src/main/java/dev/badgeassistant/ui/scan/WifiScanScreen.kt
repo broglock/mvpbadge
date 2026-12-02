@@ -60,6 +60,14 @@ fun WifiScanScreen(scan: WifiScan, onStart: () -> Unit, onDone: () -> Unit) {
     val nets by scan.nets.collectAsState()
     val result by scan.result.collectAsState()
     val context = LocalContext.current
+    // The Wi-Fi radar needs location permission (Android's rule for Wi-Fi scan results); ask, then start either way.
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+    ) { onStart() }
+    val startOrAsk = {
+        if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) onStart()
+        else ask.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
     val body = TextStyle(fontFamily = HomeFonts.barlow, fontSize = 15.sp, color = Ink)
     val head = TextStyle(fontFamily = HomeFonts.barlowCondensed, fontWeight = FontWeight.SemiBold, color = Ink)
     val done = result as? WifiScanResult.Done
@@ -80,7 +88,7 @@ fun WifiScanScreen(scan: WifiScan, onStart: () -> Unit, onDone: () -> Unit) {
             Text(line, style = body)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onStart, enabled = !running, colors = ButtonDefaults.buttonColors(Color(RadarPainter.SWEEP), Bg)) {
+                Button(onClick = startOrAsk, enabled = !running, colors = ButtonDefaults.buttonColors(Color(RadarPainter.SWEEP), Bg)) {
                     Text(if (running) "Scanning…" else "Scan Wi-Fi", style = body.copy(color = Bg, fontWeight = FontWeight.SemiBold))
                 }
                 if (done != null) OutlinedButton(onClick = { copy(context, "Wi-Fi scan", allText(done)) }) { Text("Copy all", style = body) }
@@ -90,7 +98,7 @@ fun WifiScanScreen(scan: WifiScan, onStart: () -> Unit, onDone: () -> Unit) {
         if (done != null) {
             val sorted = done.nearby.filter { it.severity != Severity.INFO }.sortedBy { it.severity.ordinal }
             if (sorted.isEmpty()) item { Text("Nothing risky around you.", style = body.copy(color = Dim)) }
-            items(sorted, key = { it.net.bssid }) { FindingRow(it, body) }
+            items(sorted, key = { dev.badgeassistant.wifi.WifiRisk.key(it.net) }) { FindingRow(it, body) }
         }
         item {
             OutlinedButton(onClick = onDone, Modifier.padding(vertical = 16.dp)) { Text("Done", style = body) }

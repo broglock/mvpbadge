@@ -35,4 +35,16 @@ class CardContentTest {
     @Test fun escapesVcardText() {
         assertTrue(CardContent.vcard(full.copy(company = "Smith, Jones; Co"))!!.contains("""ORG:Smith\, Jones\; Co"""))
     }
+
+    // Review 2026-12-02: the code's corners must sit inside the badge's round screen (360 of 368 px).
+    @Test fun qrFitsInsideTheCircle() {
+        for (modules in listOf(29, 33, 49, 57)) {
+            val r = QrLayout.square(368, 368, modules)
+            val cx = 184f; val cy = 184f
+            for ((x, y) in listOf(r.left to r.top, r.right to r.top, r.left to r.bottom, r.right to r.bottom)) {
+                val d = kotlin.math.hypot(x - cx, y - cy)
+                assertTrue("modules=$modules corner ($x,$y) at $d", d <= 176f)
+            }
+        }
+    }
 }

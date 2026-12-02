@@ -45,3 +45,23 @@ object CardContent {
 
     private fun esc(s: String) = s.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n")
 }
+
+/** Where the QR square goes on a round badge picture. */
+data class QrRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val size: Float get() = right - left
+}
+
+/**
+ * The QR square sits slightly high (room for the label below) and small enough that its corners stay inside
+ * the round screen (review 2026-12-02: a ~250 px square centred high clipped its top corners).
+ */
+object QrLayout {
+    fun square(w: Int, h: Int, modules: Int): QrRect {
+        val target = (minOf(w, h) * 0.60f).toInt()
+        val scale = maxOf(1, target / modules)
+        val size = (modules * scale).toFloat()
+        val left = (w - size) / 2f
+        val top = h * 0.46f - size / 2f
+        return QrRect(left, top, left + size, top + size)
+    }
+}

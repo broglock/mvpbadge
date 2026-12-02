@@ -138,17 +138,17 @@ class AssistantGraph private constructor(context: Context) {
         return when (command) {
             is Command.Meet -> {
                 // Someone close (named with the relationship or surname): a tailored greeting, then a normal chat; never recorded.
-                val close = dev.badgeassistant.memory.ContactMatch.find(command, memoryStore.memory.value.contacts)
-                when {
-                    close != null -> {
+                when (val route = dev.badgeassistant.memory.MeetRouting.route(command, memoryStore.memory.value.contacts, on)) {
+                    is dev.badgeassistant.memory.MeetRoute.Close -> {
+                        val close = route.contact
                         L.i("close contact: greeting ${close.first}")
                         val recent = recentGreetings[close.id].orEmpty()
                         CommandOutcome.Continue(dev.badgeassistant.memory.GreetingPrompt.context(close, recent)) { said ->
                             recentGreetings[close.id] = (recent + said).takeLast(3)
                         }
                     }
-                    !on -> no
-                    else -> { liveController.meet(p, command.name); done }
+                    dev.badgeassistant.memory.MeetRoute.None -> no
+                    is dev.badgeassistant.memory.MeetRoute.Networking -> { liveController.meet(p, route.name); done }
                 }
             }
             Command.StartRecording -> if (!on) no else { liveController.record(); done }

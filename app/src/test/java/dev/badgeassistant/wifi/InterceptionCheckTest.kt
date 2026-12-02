@@ -6,20 +6,21 @@ import org.junit.Test
 
 class InterceptionCheckTest {
     @Test fun trustedHandshakeIsClean() {
-        assertEquals(Interception.Clean, InterceptionCheck.verdict(Handshake.TRUSTED, validated = true))
+        assertEquals(Interception.Clean, InterceptionCheck.verdict(Handshake.TRUSTED, captivePortal = false))
     }
 
-    @Test fun rejectedCertificateOnAnOnlineNetworkIsIntercepted() {
-        assertEquals(Interception.Intercepted, InterceptionCheck.verdict(Handshake.CERT_REJECTED, validated = true))
+    // Review 2026-12-02: Android marks an intercepting network "not validated" (partial connectivity) because its
+    // own HTTPS probe fails too, so "not validated" must not mean "sign-in page".
+    @Test fun rejectedCertificateWithoutSignInPageIsIntercepted() {
+        assertEquals(Interception.Intercepted, InterceptionCheck.verdict(Handshake.CERT_REJECTED, captivePortal = false))
     }
 
-    @Test fun unvalidatedNetworkIsCaptivePortal() {
-        // Before signing in, a portal answers everything itself: that's not an attack.
-        assertEquals(Interception.CaptivePortal, InterceptionCheck.verdict(Handshake.CERT_REJECTED, validated = false))
-        assertEquals(Interception.CaptivePortal, InterceptionCheck.verdict(Handshake.NET_ERROR, validated = false))
+    @Test fun signInPageIsCaptivePortal() {
+        assertEquals(Interception.CaptivePortal, InterceptionCheck.verdict(Handshake.CERT_REJECTED, captivePortal = true))
+        assertEquals(Interception.CaptivePortal, InterceptionCheck.verdict(Handshake.NET_ERROR, captivePortal = true))
     }
 
     @Test fun networkErrorIsUnknown() {
-        assertTrue(InterceptionCheck.verdict(Handshake.NET_ERROR, validated = true) is Interception.Unknown)
+        assertTrue(InterceptionCheck.verdict(Handshake.NET_ERROR, captivePortal = false) is Interception.Unknown)
     }
 }

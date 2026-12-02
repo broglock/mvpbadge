@@ -52,6 +52,24 @@ object ContactMatch {
     }
 }
 
+/** Where an introduction goes. */
+sealed interface MeetRoute {
+    data object None : MeetRoute
+    data class Close(val contact: CloseContact) : MeetRoute
+    data class Networking(val name: String) : MeetRoute
+}
+
+/**
+ * A close contact gets the greeting (whatever the switch); otherwise only a real introduction ("meet …",
+ * "this is …") with "Conversations and recordings" on starts a networking meeting. "Call my mom" goes nowhere.
+ */
+object MeetRouting {
+    fun route(meet: Command.Meet, contacts: List<CloseContact>, conversationsOn: Boolean): MeetRoute {
+        ContactMatch.find(meet, contacts)?.let { return MeetRoute.Close(it) }
+        return if (meet.introduced && conversationsOn) MeetRoute.Networking(meet.name) else MeetRoute.None
+    }
+}
+
 /** The extra prompt text for greeting a close contact; it stays for the rest of that conversation. */
 object GreetingPrompt {
     fun context(c: CloseContact, recent: List<String>): String = buildString {

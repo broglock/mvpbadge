@@ -75,6 +75,14 @@ fun CloseContactEditor(existing: CloseContact?, repo: MemoryRepo, body: TextStyl
         OutlinedTextField(first, { first = it }, Modifier.fillMaxWidth(), label = { Text("First name") }, singleLine = true, colors = colors)
         OutlinedTextField(surname, { surname = it }, Modifier.fillMaxWidth(), label = { Text("Surname (optional)") }, singleLine = true, colors = colors)
         OutlinedTextField(relation, { relation = it }, Modifier.fillMaxWidth(), label = { Text("Who they are to you, e.g. my wife") }, singleLine = true, colors = colors)
+        val relWord = relation.lowercase().replace("é", "e").split(Regex("[^a-z]+")).lastOrNull { it.isNotBlank() }
+        if (relation.isNotBlank() && relWord !in dev.badgeassistant.core.Relations.WORDS) {
+            Text(
+                "LiLi won't recognise “${relation.trim()}” when you introduce them; use one of: " +
+                    dev.badgeassistant.core.Relations.WORDS.sorted().joinToString(", ") + ". Or introduce them by full name.",
+                style = body.copy(color = LiveAccent, fontSize = 13.sp),
+            )
+        }
         OutlinedTextField(
             notes, { notes = it }, Modifier.fillMaxWidth(), minLines = 3, colors = colors,
             label = { Text("How to greet them, e.g. husband jokes, pickleball, her perfect home") },

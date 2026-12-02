@@ -24,8 +24,12 @@ enum class Handshake { TRUSTED, CERT_REJECTED, NET_ERROR }
 object InterceptionCheck {
     const val HOST = "https://www.google.com/generate_204"
 
-    fun verdict(handshake: Handshake, validated: Boolean): Interception = when {
-        !validated -> Interception.CaptivePortal
+    /**
+     * Only a network Android flags as a sign-in page counts as one. "Not validated" is not enough: Android's own
+     * HTTPS probe fails on an intercepting network too and marks it partial connectivity (review 2026-12-02).
+     */
+    fun verdict(handshake: Handshake, captivePortal: Boolean): Interception = when {
+        captivePortal -> Interception.CaptivePortal
         handshake == Handshake.TRUSTED -> Interception.Clean
         handshake == Handshake.CERT_REJECTED -> Interception.Intercepted
         else -> Interception.Unknown("no connection")
@@ -33,10 +37,12 @@ object InterceptionCheck {
 
     suspend fun run(context: Context): Interception = withContext(Dispatchers.IO) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
-        val net = cm.activeNetwork ?: return@withContext Interception.Unknown("offline")
-        val caps = cm.getNetworkCapabilities(net) ?: return@withContext Interception.Unknown("offline")
-        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return@withContext Interception.Unknown("not on Wi-Fi")
-        val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        // The Wi-Fi network itself: Android may route other traffic over mobile data when Wi-Fi looks broken.
+        @Suppress("DEPRECATION")
+        val net = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+            ?: return@withContext Interception.Unknown("not on Wi-Fi")
+        val caps = cm.getNetworkCapabilities(net) ?: return@withContext Interception.Unknown("not on Wi-Fi")
+        val captive = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
         val handshake = try {
             val conn = net.openConnection(URL(HOST)) as HttpsURLConnection
             conn.connectTimeout = TIMEOUT_MS; conn.readTimeout = TIMEOUT_MS
@@ -51,7 +57,7 @@ object InterceptionCheck {
         } catch (e: java.io.IOException) {
             if (e.cause is CertificateException) Handshake.CERT_REJECTED else { L.w("wifi: interception check failed", e); Handshake.NET_ERROR }
         }
-        verdict(handshake, validated).also { L.i("wifi: interception check $handshake validated=$validated -> $it") }
+        verdict(handshake, captive).also { L.i("wifi: interception check $handshake captivePortal=$captive -> $it") }
     }
 
     private const val TIMEOUT_MS = 8_000

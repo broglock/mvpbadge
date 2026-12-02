@@ -41,11 +41,11 @@ object QrPainter {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(Color.BLACK)
-        val target = (minOf(w, h) * 0.68f).toInt() // ~250 px on the 368 px badge picture: fits inside the circle
-        val scale = maxOf(1, target / m.width)
-        val size = m.width * scale
-        val left = (w - size) / 2f
-        val top = h * 0.44f - size / 2f
+        val rect = QrLayout.square(w, h, m.width)
+        val scale = (rect.size / m.width).toInt()
+        val size = rect.size
+        val left = rect.left
+        val top = rect.top
         val white = Paint().apply { color = Color.WHITE }
         val black = Paint().apply { color = Color.BLACK }
         c.drawRect(left, top, left + size, top + size, white)
@@ -55,7 +55,8 @@ object QrPainter {
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE; textSize = h * 0.07f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
         }
-        c.drawText(label, w / 2f, top + size + h * 0.11f, text)
+        text.textSize = h * 0.06f
+        c.drawText(label, w / 2f, top + size + h * 0.085f, text)
         return bmp
     }
 
