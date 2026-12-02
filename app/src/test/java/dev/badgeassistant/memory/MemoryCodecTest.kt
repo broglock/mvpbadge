@@ -1,6 +1,7 @@
 package dev.badgeassistant.memory
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MemoryCodecTest {
@@ -41,5 +42,11 @@ class MemoryCodecTest {
     @Test fun corruptOrBlankDecodesToEmpty() {
         assertEquals(Memory(), MemoryCodec.decode(""))
         assertEquals(Memory(), MemoryCodec.decode("{not json"))
+    }
+
+    @Test fun oldJsonHasNoContacts() {
+        assertTrue(MemoryCodec.decode("""{"people":[],"recordings":[]}""").contacts.isEmpty())
+        val m = Memory(contacts = listOf(CloseContact("a", "Anna", "", "my wife", "notes")))
+        assertEquals(m, MemoryCodec.decode(MemoryCodec.encode(m)))
     }
 }

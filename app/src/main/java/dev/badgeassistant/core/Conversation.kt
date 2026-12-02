@@ -74,6 +74,7 @@ class Conversation(
         var p = _persona.value
         val history = mutableListOf<Turn>()
         var sessionContext = "" // added by commands that continue the conversation (a close contact's greeting notes)
+        var replyTo: ((String) -> Unit)? = null // wants the next reply (a close contact's greeting)
         try {
             var pending = firstText
             var timeout = firstListenTimeoutMs
@@ -122,6 +123,7 @@ class Conversation(
                     is CommandOutcome.Continue -> {
                         log("command continues the conversation: $command")
                         sessionContext += "\n" + outcome.context
+                        replyTo = outcome.onReply
                     }
                 }
 
@@ -132,6 +134,8 @@ class Conversation(
 
                 history += Turn(Role.USER, text)
                 val reply = respond(p, history.toList(), (memoryContext(text) + sessionContext).trim()) ?: break
+                replyTo?.invoke(reply)
+                replyTo = null
                 history += Turn(Role.ASSISTANT, reply)
             }
         } finally {

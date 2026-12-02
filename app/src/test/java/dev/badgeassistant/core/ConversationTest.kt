@@ -142,6 +142,17 @@ class ConversationTest {
         assertTrue(brain.memories[1].contains("CTX"))
     }
 
+    @Test fun continueReportsTheReply() = runTest {
+        brain.scripts += ScriptedBrain.Script(listOf("Hi Anna."))
+        val got = mutableListOf<String>()
+        val c = conversation(
+            ScriptedEars(Heard.Text("meet my wife Anna"), Heard.Nothing),
+            onCommand = { _, _ -> CommandOutcome.Continue("CTX") { got += it } },
+        )
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf("Hi Anna."), got)
+    }
+
     @Test fun unhandledCommandGoesToTheBrain() = runTest {
         val c = conversation(ScriptedEars(Heard.Text("meet my friend John"), Heard.Nothing), onCommand = { _, _ -> CommandOutcome.NotHandled })
         c.trigger(); advanceUntilIdle()

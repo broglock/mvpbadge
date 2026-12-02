@@ -22,8 +22,11 @@ sealed interface CommandOutcome {
     data object NotHandled : CommandOutcome
     /** Handled: speak [say] (if any) and end the conversation. */
     data class Done(val say: String? = null) : CommandOutcome
-    /** Handled: add [context] to the prompt for the rest of the conversation and reply to the same line. */
-    data class Continue(val context: String) : CommandOutcome
+    /**
+     * Handled: add [context] to the prompt for the rest of the conversation and reply to the same line;
+     * [onReply] gets that reply (a close contact's greeting, remembered so it isn't repeated).
+     */
+    data class Continue(val context: String, val onReply: (String) -> Unit = {}) : CommandOutcome
 }
 
 /** Relationship words that mark someone close ("my wife Anna"); "friend" and "colleague" stay networking. */

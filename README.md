@@ -43,6 +43,11 @@ Design: [docs/design.md](docs/design.md). Badge protocol: [docs/zrun-protocol.md
 - **People** on the main page lists everyone you met (with notes and every conversation's full transcript) and your recordings (summary, transcript, playback). Edit, delete and copy are all there.
 - **Ask the badge:** "what were the names of the last three people I talked to?", "tell me about John Smith" (how often and when you met, the note, each conversation), "what was this morning's talk about?". With more than one John she asks "John Smith or John Brady?". Memory is stored encrypted on the phone only; only text is sent to Claude.
 
+### Close contacts
+- **People → Close to me:** add the people close to you, with who they are to you ("my wife", "my neighbour") and a few words on how to greet them ("husband jokes, pickleball, compliment her perfect home").
+- **Introduce them** with the relationship or surname: "LiLi, meet my wife Anna", "this is Keith, my neighbour", "this is Anna Smith". LiLi or Leeroy greets them in a sentence or two, fresh each time and in your notes' spirit (never read out), then it's a normal chat. A first name alone ("this is Anna") is treated as networking, so a stranger with the same name never gets the greeting.
+- **Nothing is recorded or saved** from these chats, and it works with "Conversations and recordings" off.
+
 ### Tracker scan
 - **Passive Bluetooth scan:** listens for trackers (Apple Find My, Tile, Samsung SmartTag, Google Find My Device network) and other devices around you, without connecting to anything.
 - **Radar:** while a scan runs, an animated radar replaces the avatar on the badge and on the phone, with one dot per device (amber trackers, blue other devices, red for a tracker heard for 10+ minutes).

@@ -48,7 +48,12 @@ data class Recording(
 )
 
 /** Everything the badge remembers about people and talks. */
-data class Memory(val people: List<Person> = emptyList(), val recordings: List<Recording> = emptyList())
+data class Memory(
+    val people: List<Person> = emptyList(),
+    val recordings: List<Recording> = emptyList(),
+    /** People close to the owner (People → Close to me). */
+    val contacts: List<CloseContact> = emptyList(),
+)
 
 /** JSON for [Memory]. Gson ignores Kotlin defaults, so missing lists are filled in after decoding. */
 object MemoryCodec {
@@ -77,6 +82,7 @@ object MemoryCodec {
             recordings = (m.recordings ?: emptyList()).map {
                 it.copy(raw = it.raw ?: emptyList(), keyPoints = it.keyPoints ?: emptyList(), takeaways = it.takeaways ?: emptyList())
             },
+            contacts = (m.contacts ?: emptyList()).map { it.copy(surname = it.surname ?: "", relation = it.relation ?: "", notes = it.notes ?: "") },
         )
     }
 }

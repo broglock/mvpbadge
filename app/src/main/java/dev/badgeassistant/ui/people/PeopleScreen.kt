@@ -74,6 +74,8 @@ private sealed interface Page {
     data object List : Page
     data class OnePerson(val id: String) : Page
     data class OneRecording(val id: String) : Page
+    /** A close contact to edit; null id adds one. */
+    data class OneContact(val id: String?) : Page
 }
 
 /** People met and talks recorded: lists, details, edit, delete, copy, playback. */
@@ -94,7 +96,7 @@ fun PeopleScreen(repo: MemoryRepo, onOpen: suspend () -> Unit, onDone: () -> Uni
                     OutlinedButton(onClick = onDone, shape = RoundedCornerShape(10.dp)) { Text("Done", style = body) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                    listOf("People (${memory.people.size})", "Recordings (${memory.recordings.size})").forEachIndexed { i, label ->
+                    listOf("People (${memory.people.size})", "Recordings (${memory.recordings.size})", "Close to me (${memory.contacts.size})").forEachIndexed { i, label ->
                         val on = tab == i
                         Text(
                             label, style = body.copy(fontWeight = FontWeight.SemiBold, color = if (on) LiveBg else LiveInk),
@@ -108,6 +110,8 @@ fun PeopleScreen(repo: MemoryRepo, onOpen: suspend () -> Unit, onDone: () -> Uni
                         val people = memory.people.sortedByDescending { it.lastMetMs }
                         if (people.isEmpty()) item { Empty("Nobody yet. Say “LiLi, meet my friend John” to start.") }
                         items(people, key = { it.id }) { person -> PersonRow(person, now) { page = Page.OnePerson(person.id) } }
+                    } else if (tab == 2) {
+                        closeContactItems(memory.contacts, body) { id -> page = Page.OneContact(id) }
                     } else {
                         val recs = memory.recordings.sortedByDescending { it.startMs }
                         if (recs.isEmpty()) item { Empty("No recordings yet. Say “LiLi, start recording” at a talk.") }
@@ -119,6 +123,7 @@ fun PeopleScreen(repo: MemoryRepo, onOpen: suspend () -> Unit, onDone: () -> Uni
                 ?: run { page = Page.List }
             is Page.OneRecording -> memory.recordings.firstOrNull { it.id == p.id }?.let { RecordingDetail(it, repo) { page = Page.List } }
                 ?: run { page = Page.List }
+            is Page.OneContact -> CloseContactEditor(memory.contacts.firstOrNull { it.id == p.id }, repo, body) { page = Page.List }
         }
     }
 }

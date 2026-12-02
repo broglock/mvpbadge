@@ -116,13 +116,30 @@ class AssistantGraph private constructor(context: Context) {
         onCommand = { p, command -> handle(p, command) },
     )
 
+    /** The last few greetings per close contact, so they aren't repeated (kept in memory only, never saved). */
+    private val recentGreetings = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
     /** App commands. Meetings and recordings only while "Conversations and recordings" is on; they suspend for the whole meeting or talk. */
     private suspend fun handle(p: Persona, command: Command): CommandOutcome {
         val done = CommandOutcome.Done()
         val no = CommandOutcome.NotHandled
         val on = conversations.enabled.value
         return when (command) {
-            is Command.Meet -> if (!on) no else { liveController.meet(p, command.name); done }
+            is Command.Meet -> {
+                // Someone close (named with the relationship or surname): a tailored greeting, then a normal chat; never recorded.
+                val close = dev.badgeassistant.memory.ContactMatch.find(command, memoryStore.memory.value.contacts)
+                when {
+                    close != null -> {
+                        L.i("close contact: greeting ${close.first}")
+                        val recent = recentGreetings[close.id].orEmpty()
+                        CommandOutcome.Continue(dev.badgeassistant.memory.GreetingPrompt.context(close, recent)) { said ->
+                            recentGreetings[close.id] = (recent + said).takeLast(3)
+                        }
+                    }
+                    !on -> no
+                    else -> { liveController.meet(p, command.name); done }
+                }
+            }
             Command.StartRecording -> if (!on) no else { liveController.record(); done }
             Command.StopRecording ->
                 if (on && liveController.live.value?.kind == dev.badgeassistant.listen.LiveMode.TALK) { liveController.stop(); done } else no
