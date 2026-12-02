@@ -162,9 +162,18 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
 
     // ---------- connection ----------
 
+    private suspend fun waitWhileInCall() {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        if (!CallGuard.inCall(audio.mode)) return
+        L.i("badge: a call is in progress, connecting after it ends")
+        while (CallGuard.inCall(audio.mode)) delay(2_000)
+        L.i("badge: call ended, connecting")
+    }
+
     private suspend fun connectLoop() {
         var backoff = 3_000L
         while (true) {
+            waitWhileInCall()
             val ok = runCatching { connectOnce() }.onFailure { L.w("badge: connect error", it) }.getOrDefault(false)
             if (ok) {
                 backoff = 3_000L
