@@ -21,6 +21,16 @@ Design: [docs/design.md](docs/design.md). Badge protocol: [docs/zrun-protocol.md
   - A side-button press parks the badge on that video until it is pressed again. While it's parked, a "Show avatar on badge" button brings the avatar back.
   - Large uploads work, and picking the clip already on the badge doesn't re-upload it.
 
+### QR card
+- **Settings → My card:** name, title, company, email and LinkedIn link (no phone number), with both codes previewed so you can test-scan them.
+- **On the badge:** "LiLi, show my LinkedIn" or "show my card" puts a QR code on the badge for 60 seconds ("Scan away!"); the side button, "hide my card" or a new conversation takes it down. The LinkedIn code is small and scans from arm's length; the contact card holds more, so scan it closer.
+- **Badge tools** on the main page has Show my card, Show my LinkedIn, Speaker timer and Scan Wi-Fi buttons for when talking is awkward.
+
+### Speaker timer
+- **Start:** "LiLi, start a 20-minute timer" (1–120 minutes), or Badge tools → Speaker timer (5, 10, 15, 20, 30, 45 or your own).
+- **On the badge:** a ring around the edge shrinking with the time left, the minutes and seconds in the middle; green, amber at 5:00 left, red at 1:00 (2:00 and 0:30 for timers of 10 minutes or less), then "Time's up" and the overrun in red.
+- **While it runs:** the side button pauses and resumes it; the wake word and the badge's talk control are off so nothing in your talk starts a conversation; the phone shows the timer large with Pause and Stop and vibrates at amber, red and zero. It stops itself 5 minutes after time's up.
+
 ### Conversation starters
 - **Settings → Conversation starters:** write a few lines ("Ask me about Sentinel", "Microsoft MVP · Security") and switch it on (off by default), or say "show my starters" / "hide my starters".
 - **On the badge:** the line sits in a dark band under the idle avatar and rotates every 30 seconds. It hides during conversations, meetings, recordings, scans, the QR card and the timer, and while the badge shows its own video.
