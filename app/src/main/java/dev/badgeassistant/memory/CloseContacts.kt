@@ -66,7 +66,9 @@ sealed interface MeetRoute {
 object MeetRouting {
     fun route(meet: Command.Meet, contacts: List<CloseContact>, conversationsOn: Boolean): MeetRoute {
         ContactMatch.find(meet, contacts)?.let { return MeetRoute.Close(it) }
-        return if (meet.introduced && conversationsOn) MeetRoute.Networking(meet.name) else MeetRoute.None
+        // Someone named by relationship ("my wife Anna") is never a networking meeting, saved or not: unsaved, they
+        // just get a normal chat (owner, 2026-12-02).
+        return if (meet.introduced && meet.relation == null && conversationsOn) MeetRoute.Networking(meet.name) else MeetRoute.None
     }
 }
 

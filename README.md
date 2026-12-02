@@ -59,7 +59,7 @@ Design: [docs/design.md](docs/design.md). Badge protocol: [docs/zrun-protocol.md
 
 ### Close contacts
 - **People → Close to me:** add the people close to you, with who they are to you ("my wife", "my neighbour") and a few words on how to greet them ("husband jokes, pickleball, compliment her perfect home").
-- **Introduce them** with the relationship or surname: "LiLi, meet my wife Anna", "this is Keith, my neighbour", "this is Anna Smith". LiLi or Leeroy greets them in a sentence or two, fresh each time and in your notes' spirit (never read out), then it's a normal chat. A first name alone ("this is Anna") is treated as networking, so a stranger with the same name never gets the greeting.
+- **Introduce them** with the relationship or surname: "LiLi, meet my wife Anna", "this is Keith, my neighbour", "this is Anna Smith". LiLi or Leeroy greets them in a sentence or two, fresh each time and in your notes' spirit (never read out), then it's a normal chat. A first name alone ("this is Anna") is treated as networking, so a stranger with the same name never gets the greeting. Someone introduced by relationship who isn't saved gets a normal chat, never a recorded meeting.
 - **Nothing is recorded or saved** from these chats, and it works with "Conversations and recordings" off.
 
 ### Tracker scan

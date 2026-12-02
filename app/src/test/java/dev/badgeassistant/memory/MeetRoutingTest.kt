@@ -25,6 +25,8 @@ class MeetRoutingTest {
         assertEquals(MeetRoute.Close(anna), route("Anna, my wife."))
         assertEquals(MeetRoute.Close(anna), route("Anna, my wife.", on = false))
         assertEquals(MeetRoute.None, route("Anna, my wife.", contacts = emptyList()))
-        assertEquals(MeetRoute.Networking("Beth"), route("meet my wife Beth"))
+        // Owner, 2026-12-02: "this is my wife, Anna" (not saved) started a networking meeting about the conference.
+        assertEquals(MeetRoute.None, route("meet my wife Beth"))
+        assertEquals(MeetRoute.None, route("This is my wife, Anna.", contacts = emptyList()))
     }
 }
