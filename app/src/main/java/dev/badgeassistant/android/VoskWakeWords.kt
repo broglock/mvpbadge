@@ -2,11 +2,11 @@ package dev.badgeassistant.android
 
 import android.content.Context
 import dev.badgeassistant.core.Persona
+import dev.badgeassistant.core.WakeGate
 import dev.badgeassistant.core.WakeMatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 import org.vosk.android.RecognitionListener
@@ -14,7 +14,10 @@ import org.vosk.android.SpeechService
 import org.vosk.android.StorageService
 
 /** On-device wake words with Vosk, restricted to a tiny grammar of the persona names. */
-class VoskWakeWords(private val context: Context) : WakeWords {
+class VoskWakeWords(
+    private val context: Context,
+    private val sensitivity: () -> dev.badgeassistant.core.WakeSensitivity,
+) : WakeWords {
     private val _detections = MutableSharedFlow<Persona>(extraBufferCapacity = 4)
     override val detections: SharedFlow<Persona> = _detections.asSharedFlow()
 
@@ -54,7 +57,7 @@ class VoskWakeWords(private val context: Context) : WakeWords {
         if (service != null) return
         val m = model ?: return
         try {
-            val recognizer = Recognizer(m, SAMPLE_RATE, GRAMMAR)
+            val recognizer = Recognizer(m, SAMPLE_RATE, GRAMMAR).apply { setWords(true) } // per-word confidence
             service = SpeechService(recognizer, SAMPLE_RATE).also { it.startListening(listener) }
             L.i("wake words listening")
         } catch (e: Exception) {
@@ -81,9 +84,16 @@ class VoskWakeWords(private val context: Context) : WakeWords {
     }
 
     private fun handle(hypothesis: String?) {
-        val text = hypothesis?.let { runCatching { JSONObject(it).optString("text") }.getOrNull() } ?: return
-        val persona = WakeMatcher.match(text) ?: return
-        L.i("wake word: $text -> ${persona.displayName}")
+        val words = hypothesis?.let { WakeGate.words(it) } ?: return
+        if (words.none { WakeMatcher.match(it.word) != null }) return
+        val level = sensitivity()
+        val heard = words.joinToString(" ") { "${it.word}(${"%.2f".format(it.conf)})" }
+        val persona = WakeGate.accept(words, level)
+        if (persona == null) {
+            L.i("wake word rejected at ${level.label}: $heard")
+            return
+        }
+        L.i("wake word: $heard -> ${persona.displayName} at ${level.label}")
         _detections.tryEmit(persona)
     }
 

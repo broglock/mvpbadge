@@ -62,7 +62,9 @@ class AssistantGraph private constructor(context: Context) {
     /** Continuous two-mic listening for meetings and talk recordings. */
     val liveRecorder = dev.badgeassistant.listen.TwoMicRecorder(realBadge, badgeAsr, scope)
     private val ears = BadgeEars(realBadge, fallback = AndroidEars(context), recognizer = badgeAsr, mode = badgeMode.mode)
-    private val wake = VoskWakeWords(context)
+    /** How easily a name starts a conversation (Settings). */
+    val wakeSensitivity = dev.badgeassistant.settings.WakeSensitivityStore(context)
+    private val wake = VoskWakeWords(context) { wakeSensitivity.level.value }
     private val brain = ClaudeBrain(apiKey = { keys.get() })
     val intro = FakeBadgeIntroPlayer(context)
 

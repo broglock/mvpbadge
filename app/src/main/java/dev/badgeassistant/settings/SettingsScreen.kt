@@ -46,6 +46,7 @@ fun SettingsScreen(
     homeStyle: HomeStyleStore,
     watch: WatchStore,
     conversations: ConversationsStore,
+    wakeSensitivity: WakeSensitivityStore,
     onDone: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
@@ -71,6 +72,22 @@ fun SettingsScreen(
         }
 
         val style by homeStyle.style.collectAsState()
+        val wakeLevel by wakeSensitivity.level.collectAsState()
+        Text("Wake word sensitivity")
+        dev.badgeassistant.core.WakeSensitivity.entries.forEach { s ->
+            Row(
+                Modifier.fillMaxWidth().selectable(selected = wakeLevel == s, onClick = { wakeSensitivity.set(s) }),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = wakeLevel == s, onClick = { wakeSensitivity.set(s) })
+                Column {
+                    Text(s.label)
+                    Text(s.hint, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
         val conversationsOn by conversations.enabled.collectAsState()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
