@@ -95,4 +95,12 @@ class CommandMatcherTest {
         assertEquals(Command.HideStarters, CommandMatcher.match("hide my starters"))
         assertNull(CommandMatcher.match("what's on my card"))
     }
+
+    // Device, 2026-12-02: the badge mic clipped the start and the owner repeated: "my LinkedIn. Show my LinkedIn."
+    @Test fun commandAsOneSentenceOfWhatWasHeard() {
+        assertEquals(Command.ShowLinkedIn, CommandMatcher.match("my LinkedIn. Show my LinkedIn."))
+        assertEquals(Command.ShowLinkedIn, CommandMatcher.match("my LinkedIn."))
+        assertEquals(Command.ScanWifi, CommandMatcher.match("Well, that was fun. Scan the wifi."))
+        assertNull(CommandMatcher.match("I updated my LinkedIn yesterday."))
+    }
 }

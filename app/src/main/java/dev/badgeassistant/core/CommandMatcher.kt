@@ -56,7 +56,8 @@ object CommandMatcher {
     private val CLIPPED_PREFIXES = listOf(listOf("my", "friend"), listOf("friend"))
     private val INTRO_PREFIXES = listOf(listOf("meet"), listOf("this", "is"), listOf("say", "hi", "to"), listOf("say", "hello", "to"))
     private val SHOW_CARD = setOf("show my card", "show me my card", "show my business card", "show my contact card")
-    private val SHOW_LINKEDIN = setOf("show my linkedin", "show my linkedin code", "show my linkedin qr")
+    // "my linkedin" alone: the badge mic often clips "show".
+    private val SHOW_LINKEDIN = setOf("show my linkedin", "show my linkedin code", "show my linkedin qr", "my linkedin", "my linkedin code")
     private val HIDE_CARD = setOf("hide my card", "hide the card", "hide my linkedin", "hide the code")
     private val SCAN_WIFI = setOf(
         "scan wifi", "scan the wifi", "scan for wifi", "check the wifi", "check wifi", "check the wifi networks",
@@ -92,7 +93,18 @@ object CommandMatcher {
         "talk soon", "talk later", "catch you later", "take care",
     ).map { it.split(' ') }
 
+    /**
+     * The command in [utterance]: the whole line, or else one of its sentences, last first. The badge mic starts
+     * late, so the owner often repeats: "my LinkedIn. Show my LinkedIn." (device, 2026-12-02).
+     */
     fun match(utterance: String): Command? {
+        matchLine(utterance)?.let { return it }
+        val sentences = utterance.split(Regex("[.!?]+")).map { it.trim() }.filter { it.isNotEmpty() }
+        if (sentences.size < 2) return null
+        return sentences.asReversed().firstNotNullOfOrNull { matchLine(it) }
+    }
+
+    private fun matchLine(utterance: String): Command? {
         val original = words(utterance, lower = false)
         val lower = original.map { it.lowercase() }.toMutableList()
         var skip = 0
