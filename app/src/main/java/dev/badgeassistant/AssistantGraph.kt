@@ -79,6 +79,12 @@ class AssistantGraph private constructor(context: Context) {
         vibrate = { pulses -> vibrate(context, pulses) },
         freeBytes = { context.filesDir.usableSpace },
     )
+    /** Settings → My card, and the QR code it puts on the badge. */
+    val cardStore = dev.badgeassistant.card.CardStore(context)
+    val cardController = dev.badgeassistant.card.CardController(cardStore, scope)
+    /** The full-screen picture on the badge, if any (the speaker timer joins in its own task). */
+    private val badgeScreen: kotlinx.coroutines.flow.StateFlow<dev.badgeassistant.badge.BadgeScreen?> = cardController.showing
+
     private val liveKind = liveController.live
         .map { it?.kind }
         .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
@@ -91,6 +97,7 @@ class AssistantGraph private constructor(context: Context) {
                 dev.badgeassistant.scan.RadarPainter.badgeFrame(w, h, sweep, trackerScan.sightings.value, System.currentTimeMillis())
             },
             live = liveKind,
+            screen = badgeScreen,
         ),
     )
 
@@ -112,8 +119,11 @@ class AssistantGraph private constructor(context: Context) {
             Command.StartRecording -> if (!on) no else { liveController.record(); done }
             Command.StopRecording ->
                 if (on && liveController.live.value?.kind == dev.badgeassistant.listen.LiveMode.TALK) { liveController.stop(); done } else no
+            Command.ShowCard -> CommandOutcome.Done(showCard(dev.badgeassistant.card.CardController.Which.CARD))
+            Command.ShowLinkedIn -> CommandOutcome.Done(showCard(dev.badgeassistant.card.CardController.Which.LINKEDIN))
+            Command.HideCard -> { cardController.hide(); done }
             // Wired by their own features.
-            Command.ShowCard, Command.ShowLinkedIn, Command.HideCard, Command.ScanWifi,
+            Command.ScanWifi,
             is Command.StartTimer, Command.ShowStarters, Command.HideStarters -> no
         }
     }
@@ -122,6 +132,8 @@ class AssistantGraph private constructor(context: Context) {
     private val personaPrefs = context.getSharedPreferences("persona", Context.MODE_PRIVATE)
 
     init {
+        // A phone-drawn full screen (QR card, timer) handles the side button itself.
+        realBadge.holdOnSidePress = { badgeScreen.value != null }
         personaPrefs.getString("persona", null)
             ?.let { saved -> Persona.entries.firstOrNull { it.name == saved } }
             ?.let { conversation.choosePersona(it) }
@@ -134,6 +146,13 @@ class AssistantGraph private constructor(context: Context) {
     /** Debug/test: stop and restart the wake-word listener, which otherwise holds the phone mic. */
     fun pauseWakeWords() = wake.pause()
     fun resumeWakeWords() { if (conversation.state.value == AvatarState.IDLE) wake.resume() }
+
+    /** Puts the QR card or LinkedIn code on the badge; returns the line to say ("Scan away!" or what's missing). */
+    fun showCard(which: dev.badgeassistant.card.CardController.Which): String {
+        val line = cardController.show(which)
+        if (cardController.showing.value != null) realBadge.unpark("QR card")
+        return line
+    }
 
     /** Starts the tracker scan; the badge leaves its own video so it can show the radar. */
     fun startScan() {
@@ -183,7 +202,10 @@ class AssistantGraph private constructor(context: Context) {
             // A side press over the avatar during a talk recording ends and saves it.
             launch {
                 badges.events.filterIsInstance<BadgeEvent.SidePress>().collect {
-                    if (liveController.live.value?.kind == dev.badgeassistant.listen.LiveMode.TALK) {
+                    if (cardController.showing.value != null) {
+                        L.i("side press: hiding the QR card")
+                        cardController.hide()
+                    } else if (liveController.live.value?.kind == dev.badgeassistant.listen.LiveMode.TALK) {
                         L.i("side press: ending the recording")
                         liveController.stop()
                         realBadge.unpark("side button ended a recording")
@@ -204,6 +226,14 @@ class AssistantGraph private constructor(context: Context) {
                 conversation.state.collect { s -> if (s == AvatarState.IDLE) wake.resume() else wake.pause() }
             }
             launch { wakeSensitivity.level.collect { wake.sensitivityChanged() } }
+            // A new conversation covers the QR card, which then simply ends (the card's own command runs inside one).
+            launch {
+                var prev = AvatarState.IDLE
+                conversation.state.collect { s ->
+                    if (prev == AvatarState.IDLE && s != AvatarState.IDLE) cardController.hide()
+                    prev = s
+                }
+            }
             // Each connect: put the chosen badge video back if the badge menu's trash wiped it.
             launch {
                 realBadge.ready.collectLatest { ready ->

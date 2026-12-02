@@ -139,6 +139,8 @@ fun ConsoleHome(frames: AvatarFrames, model: HomeModel, actions: HomeActions) {
                 HorizontalDivider(color = Con.line, modifier = Modifier.padding(start = 16.dp))
                 NavRow("People", "People you met and talks you recorded", body, muted, actions.onPeople)
                 HorizontalDivider(color = Con.line, modifier = Modifier.padding(start = 16.dp))
+                NavRow("Badge tools", "QR card, LinkedIn code and more", body, muted, actions.onTools)
+                HorizontalDivider(color = Con.line, modifier = Modifier.padding(start = 16.dp))
                 NavRow("Sound board", "Play sounds on the badge speaker", body, muted, actions.onSoundBoard)
                 HorizontalDivider(color = Con.line, modifier = Modifier.padding(start = 16.dp))
                 NavRow("Settings", "Persona, badge video, volume, API key", body, muted, actions.onSettings)

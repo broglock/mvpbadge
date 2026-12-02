@@ -121,6 +121,7 @@ fun InkHome(frames: AvatarFrames, model: HomeModel, actions: HomeActions) {
                 Spacer(Modifier.width(32.dp))
                 InkLink("People", body.copy(fontSize = 18.sp), actions.onPeople)
             }
+            Row { InkLink("Badge tools", body.copy(fontSize = 18.sp), actions.onTools) }
             Row {
                 InkLink("Sound board", body.copy(fontSize = 18.sp), actions.onSoundBoard)
                 Spacer(Modifier.width(32.dp))

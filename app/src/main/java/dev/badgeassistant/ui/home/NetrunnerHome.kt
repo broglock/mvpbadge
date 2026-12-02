@@ -157,6 +157,12 @@ fun NetrunnerHome(frames: AvatarFrames, model: HomeModel, actions: HomeActions) 
                 ) { Text("People", style = btn) }
             }
             Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = actions.onTools, modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp), border = BorderStroke(1.5.dp, Net.magenta),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Net.magenta.copy(alpha = .1f), contentColor = Net.magenta),
+            ) { Text("Badge tools", style = btn) }
+            Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
                     onClick = actions.onSoundBoard, modifier = Modifier.weight(1f).height(52.dp),

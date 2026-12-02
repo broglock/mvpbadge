@@ -176,6 +176,12 @@ fun CogHome(frames: AvatarFrames, model: HomeModel, actions: HomeActions) {
                 ) { Text("People", style = btn) }
             }
             Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = actions.onTools, modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(12.dp), border = BorderStroke(1.5.dp, Cog.sky),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Cog.sky),
+            ) { Text("Badge tools", style = btn) }
+            Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = actions.onSoundBoard, modifier = Modifier.weight(1f).height(52.dp),

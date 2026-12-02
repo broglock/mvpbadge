@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     private var showSounds by mutableStateOf(false)
     private var showScan by mutableStateOf(false)
     private var showPeople by mutableStateOf(false)
+    private var showTools by mutableStateOf(false)
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -76,6 +77,22 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.foundation.layout.Box(Modifier.background(dev.badgeassistant.ui.live.LiveBg).then(inset)) {
                             dev.badgeassistant.ui.people.PeopleScreen(graph.memoryStore, onOpen = { graph.liveController.retryPending() }) { showPeople = false }
                         }
+                    } else if (showTools) {
+                        var toolStatus by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
+                        androidx.compose.foundation.layout.Box(inset) {
+                            dev.badgeassistant.ui.tools.ToolsScreen(
+                                listOf(
+                                    dev.badgeassistant.ui.tools.Tool("Show my card", "A QR code with your details, 60 seconds on the badge.") {
+                                        toolStatus = graph.showCard(dev.badgeassistant.card.CardController.Which.CARD)
+                                    },
+                                    dev.badgeassistant.ui.tools.Tool("Show my LinkedIn", "Your LinkedIn link as a QR code, 60 seconds on the badge.") {
+                                        toolStatus = graph.showCard(dev.badgeassistant.card.CardController.Which.LINKEDIN)
+                                    },
+                                    dev.badgeassistant.ui.tools.Tool("Hide the code", "Back to the avatar.") { graph.cardController.hide(); toolStatus = null },
+                                ),
+                                toolStatus,
+                            ) { showTools = false }
+                        }
                     } else if (showScan) {
                         androidx.compose.runtime.LaunchedEffect(Unit) { graph.proactiveWatch.acknowledge() }
                         androidx.compose.foundation.layout.Box(Modifier.background(androidx.compose.ui.graphics.Color(dev.badgeassistant.scan.RadarPainter.BG)).then(inset)) {
@@ -88,7 +105,7 @@ class MainActivity : ComponentActivity() {
                     } else if (showSettings) {
                         androidx.compose.foundation.layout.Box(inset) {
                             SettingsScreen(graph.keys, graph.badgeMode, graph.conversation.persona, graph.conversation::choosePersona,
-                                graph.badgeVideos, graph.parkTimeout, graph.homeStyle, graph.watchStore, graph.conversations, graph.wakeSensitivity) { showSettings = false }
+                                graph.badgeVideos, graph.parkTimeout, graph.homeStyle, graph.watchStore, graph.conversations, graph.wakeSensitivity, graph.cardStore) { showSettings = false }
                         }
                     } else {
                         val shown by graph.badge.shown.collectAsState()
@@ -108,6 +125,7 @@ class MainActivity : ComponentActivity() {
                                 onSettings = { showSettings = true },
                                 onScan = { showScan = true },
                                 onPeople = { showPeople = true },
+                                onTools = { showTools = true },
                             ),
                         )
                     }
