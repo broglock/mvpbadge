@@ -2,11 +2,36 @@ package dev.badgeassistant.core
 
 import dev.badgeassistant.memory.NameMatch
 
-/** A spoken command handled by meetings and recordings instead of a normal reply. */
+/** A spoken command handled by the app instead of a normal reply. */
 sealed interface Command {
-    data class Meet(val name: String) : Command
+    /** An introduction; [relation] ("wife", "neighbour") when the owner said how they know them. */
+    data class Meet(val name: String, val relation: String? = null) : Command
     data object StartRecording : Command
     data object StopRecording : Command
+    data object ShowCard : Command
+    data object ShowLinkedIn : Command
+    data object HideCard : Command
+    data object ScanWifi : Command
+    data class StartTimer(val minutes: Int) : Command
+    data object ShowStarters : Command
+    data object HideStarters : Command
+}
+
+/** What the app did with a [Command]. */
+sealed interface CommandOutcome {
+    data object NotHandled : CommandOutcome
+    /** Handled: speak [say] (if any) and end the conversation. */
+    data class Done(val say: String? = null) : CommandOutcome
+    /** Handled: add [context] to the prompt for the rest of the conversation and reply to the same line. */
+    data class Continue(val context: String) : CommandOutcome
+}
+
+/** Relationship words that mark someone close ("my wife Anna"); "friend" and "colleague" stay networking. */
+object Relations {
+    val WORDS = setOf(
+        "wife", "husband", "partner", "son", "daughter", "mum", "mom", "mother", "dad", "father",
+        "brother", "sister", "neighbour", "neighbor", "grandma", "grandpa", "aunt", "uncle", "cousin",
+    )
 }
 
 /** Recognises meet / recording commands and goodbyes in recognised speech. */
@@ -20,6 +45,22 @@ object CommandMatcher {
     // "Meet" is often clipped (the badge mic starts ~1 s after its rings flash); these count only when the
     // whole utterance is just the prefix and a name: "My friend John."
     private val CLIPPED_PREFIXES = listOf(listOf("my", "friend"), listOf("friend"))
+    private val INTRO_PREFIXES = listOf(listOf("meet"), listOf("this", "is"), listOf("say", "hi", "to"), listOf("say", "hello", "to"))
+    private val SHOW_CARD = setOf("show my card", "show me my card", "show my business card", "show my contact card")
+    private val SHOW_LINKEDIN = setOf("show my linkedin", "show my linkedin code", "show my linkedin qr")
+    private val HIDE_CARD = setOf("hide my card", "hide the card", "hide my linkedin", "hide the code")
+    private val SCAN_WIFI = setOf(
+        "scan wifi", "scan the wifi", "scan for wifi", "check the wifi", "check wifi", "check the wifi networks",
+        "scan the wifi networks", "wifi scan",
+    )
+    private val SHOW_STARTERS = setOf("show my starters", "starters on", "show the starters", "turn on my starters")
+    private val HIDE_STARTERS = setOf("hide my starters", "starters off", "hide the starters", "turn off my starters")
+    private val UNITS = mapOf(
+        "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7, "eight" to 8,
+        "nine" to 9, "ten" to 10, "eleven" to 11, "twelve" to 12, "thirteen" to 13, "fourteen" to 14, "fifteen" to 15,
+        "sixteen" to 16, "seventeen" to 17, "eighteen" to 18, "nineteen" to 19,
+    )
+    private val TENS = mapOf("twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60, "seventy" to 70, "eighty" to 80, "ninety" to 90)
     private val START = setOf("start recording", "start a recording", "start the recording", "begin recording")
     private val STOP = setOf("stop recording", "stop the recording", "end recording", "end the recording")
 
@@ -51,6 +92,17 @@ object CommandMatcher {
         val joined = w.joinToString(" ")
         if (joined in START) return Command.StartRecording
         if (joined in STOP) return Command.StopRecording
+        val flat = joined.replace("wi fi", "wifi").replace("linked in", "linkedin")
+        when (flat) {
+            in SHOW_CARD -> return Command.ShowCard
+            in SHOW_LINKEDIN -> return Command.ShowLinkedIn
+            in HIDE_CARD -> return Command.HideCard
+            in SCAN_WIFI -> return Command.ScanWifi
+            in SHOW_STARTERS -> return Command.ShowStarters
+            in HIDE_STARTERS -> return Command.HideStarters
+        }
+        if ("timer" in w) return timer(w)
+        close(original.drop(skip))?.let { return it }
         for (prefix in CLIPPED_PREFIXES) {
             val rest = original.drop(skip + prefix.size)
             if (w.size > prefix.size && w.subList(0, prefix.size) == prefix && rest.size in 1..2 &&
@@ -67,6 +119,40 @@ object CommandMatcher {
             }
         }
         return null
+    }
+
+    /** "start a 20 minute timer", "timer for five minutes": 1-120 minutes, else null. */
+    private fun timer(w: List<String>): Command? {
+        val unit = w.indexOfFirst { it == "minute" || it == "minutes" || it == "min" || it == "mins" }
+        if (unit <= 0) return null
+        val minutes = number(w.subList(0, unit)) ?: return null
+        return if (minutes in 1..120) Command.StartTimer(minutes) else null
+    }
+
+    /** The number ending [w]: digits ("20") or words ("twenty", "forty five"). */
+    private fun number(w: List<String>): Int? {
+        val last = w.last()
+        last.toIntOrNull()?.let { return it }
+        UNITS[last]?.let { u -> return (w.getOrNull(w.size - 2)?.let { TENS[it] } ?: 0) + u }
+        TENS[last]?.let { return it }
+        if (last == "hundred") return 100
+        return null
+    }
+
+    /**
+     * An introduction naming the relationship: "meet my wife Anna", "Anna, my wife", "this is my wife, Anna".
+     * The whole line must be just the introduction (a name of one or two words besides "my <relation>").
+     */
+    private fun close(original: List<String>): Command.Meet? {
+        val lower = original.map { it.lowercase() }
+        val at = (0 until lower.size - 1).firstOrNull { lower[it] == "my" && lower[it + 1] in Relations.WORDS } ?: return null
+        val relation = lower[at + 1]
+        val rest = original.filterIndexed { i, _ -> i != at && i != at + 1 }
+        val restLower = rest.map { it.lowercase() }
+        val prefix = INTRO_PREFIXES.firstOrNull { p -> restLower.size >= p.size && restLower.subList(0, p.size) == p }
+        val name = rest.drop(prefix?.size ?: 0)
+        if (name.size !in 1..2 || name.any { it.lowercase() in NAME_ENDS || it.lowercase() in NOT_NAMES }) return null
+        return Command.Meet(name.joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) }, relation)
     }
 
     fun stopRecordingInTranscript(text: String): Boolean {
@@ -100,6 +186,6 @@ object CommandMatcher {
     private fun words(s: String, lower: Boolean): List<String> =
         (if (lower) s.lowercase() else s)
             .replace("'", "").replace("’", "")
-            .replace(Regex("[^A-Za-z ]"), " ")
+            .replace(Regex("[^A-Za-z0-9 ]"), " ")
             .split(' ').filter { it.isNotBlank() }
 }

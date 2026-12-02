@@ -28,8 +28,8 @@ class Conversation(
     private val intro: IntroPlayer? = null,
     /** Memory context for the prompt, given what the owner just said; blank for none. */
     private val memoryContext: (utterance: String) -> String = { "" },
-    /** Meet/recording commands; returns true when it handled one (the session then ends). */
-    private val onCommand: suspend (Persona, Command) -> Boolean = { _, _ -> false },
+    /** App commands (meetings, recordings, card, timer...); see [CommandOutcome]. */
+    private val onCommand: suspend (Persona, Command) -> CommandOutcome = { _, _ -> CommandOutcome.NotHandled },
 ) {
     private val _state = MutableStateFlow(AvatarState.IDLE)
     val state: StateFlow<AvatarState> = _state.asStateFlow()
@@ -73,6 +73,7 @@ class Conversation(
     private suspend fun runSession(firstText: String?) {
         var p = _persona.value
         val history = mutableListOf<Turn>()
+        var sessionContext = "" // added by commands that continue the conversation (a close contact's greeting notes)
         try {
             var pending = firstText
             var timeout = firstListenTimeoutMs
@@ -111,9 +112,17 @@ class Conversation(
                 }
 
                 val command = CommandMatcher.match(text)
-                if (command != null && onCommand(p, command)) {
-                    log("command handled: $command")
-                    break
+                when (val outcome = if (command != null) onCommand(p, command) else CommandOutcome.NotHandled) {
+                    CommandOutcome.NotHandled -> {}
+                    is CommandOutcome.Done -> {
+                        log("command handled: $command")
+                        outcome.say?.let { speak(p, it) }
+                        break
+                    }
+                    is CommandOutcome.Continue -> {
+                        log("command continues the conversation: $command")
+                        sessionContext += "\n" + outcome.context
+                    }
                 }
 
                 if (keys.get().isNullOrBlank()) {
@@ -122,7 +131,7 @@ class Conversation(
                 }
 
                 history += Turn(Role.USER, text)
-                val reply = respond(p, history.toList(), memoryContext(text)) ?: break
+                val reply = respond(p, history.toList(), (memoryContext(text) + sessionContext).trim()) ?: break
                 history += Turn(Role.ASSISTANT, reply)
             }
         } finally {

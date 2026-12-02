@@ -9,6 +9,8 @@ import dev.badgeassistant.android.VoskWakeWords
 import dev.badgeassistant.badge.AvatarFrames
 import dev.badgeassistant.badge.BadgeEars
 import dev.badgeassistant.badge.BadgeVideos
+import dev.badgeassistant.core.Command
+import dev.badgeassistant.core.CommandOutcome
 import dev.badgeassistant.badge.RealBadge
 import dev.badgeassistant.badge.RealBadgeLink
 import dev.badgeassistant.badge.launchParkTimer
@@ -100,14 +102,19 @@ class AssistantGraph private constructor(context: Context) {
         onCommand = { p, command -> handle(p, command) },
     )
 
-    /** Meet/recording commands, only while "Conversations and recordings" is on. Suspends for the whole meeting or talk. */
-    private suspend fun handle(p: Persona, command: dev.badgeassistant.core.Command): Boolean {
-        if (!conversations.enabled.value) return false
+    /** App commands. Meetings and recordings only while "Conversations and recordings" is on; they suspend for the whole meeting or talk. */
+    private suspend fun handle(p: Persona, command: Command): CommandOutcome {
+        val done = CommandOutcome.Done()
+        val no = CommandOutcome.NotHandled
+        val on = conversations.enabled.value
         return when (command) {
-            is dev.badgeassistant.core.Command.Meet -> { liveController.meet(p, command.name); true }
-            dev.badgeassistant.core.Command.StartRecording -> { liveController.record(); true }
-            dev.badgeassistant.core.Command.StopRecording ->
-                if (liveController.live.value?.kind == dev.badgeassistant.listen.LiveMode.TALK) { liveController.stop(); true } else false
+            is Command.Meet -> if (!on) no else { liveController.meet(p, command.name); done }
+            Command.StartRecording -> if (!on) no else { liveController.record(); done }
+            Command.StopRecording ->
+                if (on && liveController.live.value?.kind == dev.badgeassistant.listen.LiveMode.TALK) { liveController.stop(); done } else no
+            // Wired by their own features.
+            Command.ShowCard, Command.ShowLinkedIn, Command.HideCard, Command.ScanWifi,
+            is Command.StartTimer, Command.ShowStarters, Command.HideStarters -> no
         }
     }
 

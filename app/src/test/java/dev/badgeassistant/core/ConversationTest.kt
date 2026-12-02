@@ -94,7 +94,7 @@ class ConversationTest {
 
     private fun TestScope.conversation(
         ears: Ears, key: String? = "sk", memoryContext: (String) -> String = { "" },
-        onCommand: suspend (Persona, Command) -> Boolean = { _, _ -> false },
+        onCommand: suspend (Persona, Command) -> CommandOutcome = { _, _ -> CommandOutcome.NotHandled },
     ) =
         Conversation(
             badge, ears, brain, voice, FixedKeys(key),
@@ -115,14 +115,35 @@ class ConversationTest {
 
     @Test fun handsCommandsToOnCommand() = runTest {
         val got = mutableListOf<Command>()
-        val c = conversation(ScriptedEars(Heard.Text("meet my friend John"), Heard.Nothing), onCommand = { _, cmd -> got += cmd; true })
+        val c = conversation(ScriptedEars(Heard.Text("meet my friend John"), Heard.Nothing), onCommand = { _, cmd -> got += cmd; CommandOutcome.Done() })
         c.trigger(); advanceUntilIdle()
         assertEquals(listOf<Command>(Command.Meet("John")), got)
         assertEquals(0, brain.calls.size)
     }
 
+    @Test fun doneSaysItsLineAndEnds() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("show my card"), Heard.Text("hello")), onCommand = { _, _ -> CommandOutcome.Done("Scan away!") })
+        c.trigger(); advanceUntilIdle()
+        assertTrue(voice.spoken.map { it.second }.contains("Scan away!"))
+        assertEquals(0, brain.calls.size)
+    }
+
+    @Test fun continueAddsContextAndReplies() = runTest {
+        brain.scripts += ScriptedBrain.Script(listOf("Hi Anna."))
+        brain.scripts += ScriptedBrain.Script(listOf("Sure."))
+        val c = conversation(
+            ScriptedEars(Heard.Text("meet my wife Anna"), Heard.Text("what is he like"), Heard.Nothing),
+            onCommand = { _, cmd -> if (cmd is Command.Meet) CommandOutcome.Continue("CTX") else CommandOutcome.NotHandled },
+        )
+        c.trigger(); advanceUntilIdle()
+        assertEquals(2, brain.calls.size)
+        assertEquals("meet my wife Anna", brain.calls[0].second.last().text)
+        assertTrue(brain.memories[0].contains("CTX"))
+        assertTrue(brain.memories[1].contains("CTX"))
+    }
+
     @Test fun unhandledCommandGoesToTheBrain() = runTest {
-        val c = conversation(ScriptedEars(Heard.Text("meet my friend John"), Heard.Nothing), onCommand = { _, _ -> false })
+        val c = conversation(ScriptedEars(Heard.Text("meet my friend John"), Heard.Nothing), onCommand = { _, _ -> CommandOutcome.NotHandled })
         c.trigger(); advanceUntilIdle()
         assertEquals(1, brain.calls.size)
     }

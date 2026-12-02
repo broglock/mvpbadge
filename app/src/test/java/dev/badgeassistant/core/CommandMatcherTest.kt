@@ -64,4 +64,33 @@ class CommandMatcherTest {
         assertTrue(CommandMatcher.isGoodbye("okay see you later", "John"))
         assertFalse(CommandMatcher.isGoodbye("John, did you see the keynote", "John"))
     }
+
+    @Test fun relationIsExtracted() {
+        assertEquals(Command.Meet("Anna", "wife"), CommandMatcher.match("meet my wife Anna"))
+        assertEquals(Command.Meet("Anna", "wife"), CommandMatcher.match("this is Anna my wife"))
+        assertEquals(Command.Meet("Keith", "neighbour"), CommandMatcher.match("say hi to Keith, my neighbour."))
+        assertEquals(Command.Meet("Anna", "wife"), CommandMatcher.match("my wife Anna"))
+        assertEquals(Command.Meet("Anna", "wife"), CommandMatcher.match("Anna, my wife."))
+        assertEquals(Command.Meet("Anna", "wife"), CommandMatcher.match("this is my wife, Anna"))
+        assertEquals(Command.Meet("John", null), CommandMatcher.match("meet my friend John"))
+    }
+
+    @Test fun newCommands() {
+        assertEquals(Command.ShowCard, CommandMatcher.match("show my card"))
+        assertEquals(Command.ShowLinkedIn, CommandMatcher.match("show my LinkedIn"))
+        assertEquals(Command.ShowLinkedIn, CommandMatcher.match("LiLi, show my linked in"))
+        assertEquals(Command.HideCard, CommandMatcher.match("hide my card"))
+        assertEquals(Command.ScanWifi, CommandMatcher.match("scan wi-fi"))
+        assertEquals(Command.ScanWifi, CommandMatcher.match("scan the wifi"))
+        assertEquals(Command.ScanWifi, CommandMatcher.match("check the Wi-Fi"))
+        assertEquals(Command.StartTimer(20), CommandMatcher.match("start a 20 minute timer"))
+        assertEquals(Command.StartTimer(20), CommandMatcher.match("start a twenty-minute timer"))
+        assertEquals(Command.StartTimer(5), CommandMatcher.match("timer for 5 minutes"))
+        assertEquals(Command.StartTimer(45), CommandMatcher.match("start a forty five minute timer"))
+        assertNull(CommandMatcher.match("start a 0 minute timer"))
+        assertNull(CommandMatcher.match("start a 500 minute timer"))
+        assertEquals(Command.ShowStarters, CommandMatcher.match("show my starters"))
+        assertEquals(Command.HideStarters, CommandMatcher.match("hide my starters"))
+        assertNull(CommandMatcher.match("what's on my card"))
+    }
 }
