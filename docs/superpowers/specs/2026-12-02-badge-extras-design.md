@@ -136,8 +136,9 @@ The other three features have one sensible way each (phone-drawn frames on the e
 
 - **Settings → Conversation starters:** on/off switch (default off) and a list of lines the owner writes.
 - **Voice:** "LiLi, show my starters" / "hide my starters".
-- **Badge screen:** the idle avatar stays; a dark band across the lower part of the circle with the line in
-  large white text (one or two lines, shrinking to fit); lines rotate every 30 s.
+- **Badge screen:** the idle avatar stays; the line curves around the top and sides of the circle on a dark band,
+  shrinking to fit (owner, 2026-12-02: the badge's own white button covers the bottom, where it first sat); lines
+  rotate every 30 s.
 - **Hidden** during conversations, meetings, recordings, scans, the QR card and the timer, and while parked
   on the badge's own video.
 - Composited on the phone: the avatar frame plus the band, then pushed like any frame.

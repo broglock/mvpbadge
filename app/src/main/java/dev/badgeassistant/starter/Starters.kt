@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,48 +39,57 @@ object StarterRotation {
     }
 }
 
+/** Where a curved starter line goes: on an arc over the top and down the sides, clear of the badge's button. */
+data class CaptionArc(
+    val textSize: Float, val radius: Float, val startDeg: Float, val sweepDeg: Float,
+    val textWidth: Float, val arcLength: Float,
+) {
+    companion object {
+        /** From about 8 o'clock, over the top, to about 4 o'clock (canvas degrees: 0 = 3 o'clock, clockwise). */
+        const val START_DEG = 150f
+        const val SWEEP_DEG = 240f
+
+        /** Largest text that fits the arc; glyphs grow outward from the path, so the path sits a text height in. */
+        fun layout(w: Int, h: Int, text: String, measure: (size: Float, text: String) -> Float): CaptionArc {
+            val edge = minOf(w, h) / 2f * (176f / 184f) // the visible circle, a little inside the picture
+            var size = h * 0.075f
+            while (true) {
+                val radius = edge - size - 2f
+                val arc = (2 * Math.PI * radius * SWEEP_DEG / 360f).toFloat()
+                val width = measure(size, text)
+                if (width <= arc * 0.92f || size <= h * 0.035f) return CaptionArc(size, radius, START_DEG, SWEEP_DEG, width, arc)
+                size *= 0.92f
+            }
+        }
+    }
+}
+
 /**
- * Draws a starter line over an avatar frame: a dark band across the lower part of the circle, above
- * the badge's own shutter button, with large white text on one or two lines, shrunk to fit.
+ * Draws a starter line over an avatar frame, curved around the top and sides of the circle on a dark band
+ * (owner, 2026-12-02: the badge's own white button covers the bottom of the screen).
  */
 object CaptionPainter {
     fun paint(avatarJpeg: ByteArray, text: String): ByteArray {
         val src = BitmapFactory.decodeByteArray(avatarJpeg, 0, avatarJpeg.size) ?: return avatarJpeg
         val bmp = src.copy(Bitmap.Config.ARGB_8888, true).also { if (it !== src) src.recycle() }
-        val w = bmp.width.toFloat(); val h = bmp.height.toFloat()
+        val w = bmp.width; val h = bmp.height
+        val cx = w / 2f; val cy = h / 2f
         val c = Canvas(bmp)
-        val top = h * 0.66f; val bottom = h * 0.86f
-        c.drawRect(0f, top, w, bottom, Paint().apply { color = Color.argb(215, 0, 0, 0) })
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD }
+        val a = CaptionArc.layout(w, h, text) { size, t -> p.textSize = size; p.measureText(t) }
+        p.textSize = a.textSize
+        // A dark band just behind the words, centred on 12 o'clock.
+        val textSweep = Math.toDegrees((a.textWidth / a.radius).toDouble()).toFloat() + 8f
+        val bandR = a.radius + a.textSize * 0.36f
+        val band = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = a.textSize * 1.45f; strokeCap = Paint.Cap.ROUND; color = Color.argb(190, 0, 0, 0)
         }
-        val maxWidth = w * 0.66f
-        var size = h * 0.075f
-        var rows: List<String>
-        while (true) {
-            p.textSize = size
-            rows = wrap(text, p, maxWidth)
-            if ((rows.size <= 2 && rows.all { p.measureText(it) <= maxWidth }) || size < h * 0.04f) break
-            size *= 0.92f
-        }
-        rows = rows.take(2)
-        val lineH = p.textSize * 1.15f
-        val firstBaseline = (top + bottom) / 2f - (rows.size - 1) * lineH / 2f + p.textSize * 0.35f
-        rows.forEachIndexed { i, row -> c.drawText(row, w / 2f, firstBaseline + i * lineH, p) }
+        c.drawArc(RectF(cx - bandR, cy - bandR, cx + bandR, cy + bandR), 270f - textSweep / 2f, textSweep, false, band)
+        val path = Path().apply { addArc(RectF(cx - a.radius, cy - a.radius, cx + a.radius, cy + a.radius), a.startDeg, a.sweepDeg) }
+        c.drawTextOnPath(text, path, (a.arcLength - a.textWidth) / 2f, 0f, p)
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 70, out) // like the radar: keeps pushes near 1 s
         bmp.recycle()
         return out.toByteArray()
-    }
-
-    private fun wrap(text: String, p: Paint, maxWidth: Float): List<String> {
-        val rows = mutableListOf<String>()
-        var row = ""
-        for (word in text.split(' ').filter { it.isNotBlank() }) {
-            val tryRow = if (row.isEmpty()) word else "$row $word"
-            if (p.measureText(tryRow) <= maxWidth || row.isEmpty()) row = tryRow else { rows += row; row = word }
-        }
-        if (row.isNotEmpty()) rows += row
-        return rows
     }
 }

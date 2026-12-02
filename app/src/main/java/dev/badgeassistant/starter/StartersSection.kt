@@ -29,7 +29,7 @@ fun StartersSection(store: StarterStore) {
             Column(Modifier.weight(1f)) {
                 Text("Conversation starters")
                 Text(
-                    "Lines that rotate under the avatar on the badge every 30 seconds, e.g. “Ask me about Sentinel”. " +
+                    "Lines that curve around the top of the avatar on the badge, changing every 30 seconds, e.g. “Ask me about Sentinel”. " +
                         "Hidden during conversations, scans and on the badge's own video. Or say “show my starters” / “hide my starters”.",
                     style = MaterialTheme.typography.bodySmall,
                 )
