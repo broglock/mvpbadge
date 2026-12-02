@@ -98,6 +98,9 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
         _soundBoard.value = false
     }
 
+    /** True while a phone-drawn full screen (timer, QR card) owns the side button: a press then doesn't park. */
+    @Volatile var holdOnSidePress: () -> Boolean = { false }
+
     fun unpark(why: String) {
         if (_parked.value) { L.i("badge: unparked ($why)"); _parked.value = false }
     }
@@ -315,7 +318,12 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
                         System.currentTimeMillis() - cameraOpenedAt > CAMERA_ECHO_MS
                     cameraOpen = false
                     L.i("badge: left camera mode${if (pressed) " (side button)" else ""}")
-                    if (pressed) {
+                    if (pressed && holdOnSidePress()) {
+                        // A full-screen picture (timer, QR card) handles the press itself; don't park on the video.
+                        L.i("badge: side press on a phone screen, not parking")
+                        _redraw.value++ // the press left camera mode: draw the screen again
+                        _events.tryEmit(BadgeEvent.SidePress)
+                    } else if (pressed) {
                         park("side button on the avatar")
                         _events.tryEmit(BadgeEvent.SidePress) // e.g. ends a talk recording, which keeps the avatar up
                     }
