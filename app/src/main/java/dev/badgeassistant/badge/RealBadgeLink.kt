@@ -191,7 +191,7 @@ class RealBadgeLink(
         while (true) {
             delay(KEEP_ALIVE_MS)
             val s = snapshot()
-            if (avatarFor(s) || !badge.ready.value || badge.uploading.value) continue
+            if (avatarFor(s) || !badge.ready.value || badge.uploading.value || badge.parked.value) continue
             if (!badge.isChatOpen) {
                 L.i("badge: chat screen was closed mid-session, reopening")
                 badge.chatScreen(true)
@@ -208,7 +208,7 @@ class RealBadgeLink(
     }
 
     override suspend fun show(persona: Persona, state: AvatarState) {
-        if (state != AvatarState.IDLE) badge.unpark("conversation")
+        if (dev.badgeassistant.core.LeaveChat.unparks(wanted.value.second, state)) badge.unpark("conversation")
         wanted.value = persona to state
     }
 

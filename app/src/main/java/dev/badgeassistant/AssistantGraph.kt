@@ -257,6 +257,20 @@ class AssistantGraph private constructor(context: Context) {
                     else { L.i("tap: ending the conversation"); conversation.cancel() }
                 }
             }
+            // The side button on the chat screen: end what's running and stay on the badge video.
+            launch {
+                badges.events.filterIsInstance<BadgeEvent.LeftChat>().collect {
+                    when (dev.badgeassistant.core.LeaveChat.action(liveController.live.value != null, conversation.state.value)) {
+                        dev.badgeassistant.core.LeaveChat.Action.END_RECORDING -> {
+                            L.i("left chat: ending the meeting/recording")
+                            liveController.stop()
+                            realBadge.unpark("side button ended a meeting") // the saved meeting's avatar, as before
+                        }
+                        dev.badgeassistant.core.LeaveChat.Action.END_CONVERSATION -> { L.i("left chat: ending the conversation"); conversation.cancel() }
+                        dev.badgeassistant.core.LeaveChat.Action.NOTHING -> L.i("left chat: staying on the badge video")
+                    }
+                }
+            }
             // A side press over the avatar during a talk recording ends and saves it.
             launch {
                 badges.events.filterIsInstance<BadgeEvent.SidePress>().collect {

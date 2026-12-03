@@ -345,7 +345,7 @@ class RealBadge(private val context: Context, private val scope: CoroutineScope)
                         } else if (wasOpen) {
                             L.i("badge: owner left the chat screen (side button), ending the conversation")
                             park("side button ended the conversation")
-                            _events.tryEmit(BadgeEvent.Tap)
+                            _events.tryEmit(BadgeEvent.LeftChat)
                         } else {
                             L.i("badge: closed its chat screen")
                         }
