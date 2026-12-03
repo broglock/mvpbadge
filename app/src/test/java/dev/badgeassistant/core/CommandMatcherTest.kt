@@ -113,4 +113,13 @@ class CommandMatcherTest {
         assertTrue(Relations.known("my son-in-law")); assertTrue(Relations.known("My dog")); assertTrue(Relations.known("daughter"))
         assertFalse(Relations.known("my pal"))
     }
+
+    // Owner, 2026-12-02: the badge mic clipped "this is my", so only "daughter Alexandra." was heard.
+    @Test fun clippedIntroductionStillNamesTheRelation() {
+        assertEquals(Command.Meet("Alexandra", "daughter", introduced = false), CommandMatcher.match("daughter Alexandra."))
+        assertEquals(Command.Meet("Shay", "son in law", introduced = false), CommandMatcher.match("son-in-law Shay."))
+        assertEquals(Command.Meet("Rex", "dog", introduced = false), CommandMatcher.match("dog, Rex"))
+        assertNull(CommandMatcher.match("daughter is coming over today"))
+        assertNull(CommandMatcher.match("dog food"))
+    }
 }

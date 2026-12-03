@@ -178,7 +178,8 @@ object CommandMatcher {
      */
     private fun close(original: List<String>): Command.Meet? {
         val lower = original.map { it.lowercase() }
-        val at = (0 until lower.size - 1).firstOrNull { lower[it] == "my" && lower[it + 1] in Relations.WORDS } ?: return null
+        val at = (0 until lower.size - 1).firstOrNull { lower[it] == "my" && lower[it + 1] in Relations.WORDS }
+            ?: return clipped(original, lower)
         // "my son in law Mark" (the hyphens of "son-in-law" are already gone).
         val inLaw = lower.getOrNull(at + 2) == "in" && lower.getOrNull(at + 3) == "law"
         val relation = if (inLaw) "${lower[at + 1]} in law" else lower[at + 1]
@@ -189,6 +190,20 @@ object CommandMatcher {
         val name = rest.drop(prefix?.size ?: 0)
         if (name.size !in 1..2 || name.any { it.lowercase() in NAME_ENDS || it.lowercase() in NOT_NAMES }) return null
         return Command.Meet(name.joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) }, relation, introduced = prefix != null)
+    }
+
+    /**
+     * The badge mic can miss the first second, leaving "daughter Alexandra." of "this is my daughter, Alexandra".
+     * Only the whole line counts: a relation word, then one or two capitalised names (the transcriber capitalises
+     * names, so "dog food" stays ordinary speech). Never a networking meeting (it has a relation).
+     */
+    private fun clipped(original: List<String>, lower: List<String>): Command.Meet? {
+        if (lower.firstOrNull() !in Relations.WORDS) return null
+        val inLaw = lower.getOrNull(1) == "in" && lower.getOrNull(2) == "law"
+        val relation = if (inLaw) "${lower[0]} in law" else lower[0]
+        val name = original.drop(if (inLaw) 3 else 1)
+        if (name.size !in 1..2 || name.any { !it.first().isUpperCase() || it.lowercase() in NAME_ENDS || it.lowercase() in NOT_NAMES }) return null
+        return Command.Meet(name.joinToString(" "), relation, introduced = false)
     }
 
     fun stopRecordingInTranscript(text: String): Boolean {
