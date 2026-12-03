@@ -90,10 +90,10 @@ class RealBadgeLink(
                 badge.ready.first { it }
                 shown = null
             }
-            if (badge.parked.value && wanted.value.second == AvatarState.IDLE) {
-                // The owner sent the badge to its own video; leave the screen alone until they press again.
+            if (dev.badgeassistant.core.LeaveChat.leaveScreenAlone(badge.parked.value, wanted.value.second)) {
+                // The owner sent the badge to its own video; leave the screen alone until something unparks it.
                 L.i("badge: avatar parked")
-                combine(badge.parked, wanted) { p, w -> !p || w.second != AvatarState.IDLE }.first { it }
+                badge.parked.first { !it }
                 shown = null
                 continue
             }
@@ -140,9 +140,9 @@ class RealBadgeLink(
                 continue
             }
             if (view == View.CHAT) {
-                // Badge voice conversation: the badge's chat screen, set once per state.
+                // Badge voice conversation: the badge's chat screen, set once per state (never over a park).
                 if (shown != s) {
-                    badge.chatScreen(true)
+                    badge.chatScreen(true, stillWanted = { !badge.parked.value })
                     badge.chatStatus(statusFor(s.state))
                     shown = s
                 }

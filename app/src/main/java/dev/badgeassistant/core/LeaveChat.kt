@@ -13,6 +13,13 @@ object LeaveChat {
         else -> Action.NOTHING
     }
 
+    /**
+     * Parked means the owner sent the badge to its own video: draw nothing (not even the chat screen of a
+     * conversation that hasn't reported its end yet) until something unparks it. Anything new unparks first.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun leaveScreenAlone(parked: Boolean, state: AvatarState): Boolean = parked
+
     /** Only a conversation starting (from idle) brings the avatar back over the video, not its later updates. */
     fun unparks(previous: AvatarState?, next: AvatarState): Boolean =
         next != AvatarState.IDLE && (previous == null || previous == AvatarState.IDLE)

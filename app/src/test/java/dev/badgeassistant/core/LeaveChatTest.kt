@@ -24,4 +24,11 @@ class LeaveChatTest {
         assertFalse(LeaveChat.unparks(previous = AvatarState.THINKING, next = AvatarState.TALKING))
         assertFalse(LeaveChat.unparks(previous = AvatarState.TALKING, next = AvatarState.IDLE))
     }
+
+    // Device, 2026-12-02: the press parked the badge, then the screen loop (woken before the conversation
+    // reported IDLE) reopened the chat screen half a second later.
+    @Test fun aParkedBadgeIsLeftAloneWhateverTheConversationSays() {
+        AvatarState.entries.forEach { assertTrue(it.name, LeaveChat.leaveScreenAlone(parked = true, state = it)) }
+        assertFalse(LeaveChat.leaveScreenAlone(parked = false, state = AvatarState.LISTENING))
+    }
 }
