@@ -69,6 +69,7 @@ class VoskWakeWords(
     }
 
     private var listeningAt: dev.badgeassistant.core.WakeSensitivity? = null
+    private val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     /** The sensitivity changed: names-only and free listening need different recognizers. */
     @Synchronized
@@ -98,9 +99,13 @@ class VoskWakeWords(
 
     private fun handle(hypothesis: String?) {
         val words = hypothesis?.let { WakeGate.words(it) } ?: return
-        if (!WakeGate.mentionsName(words)) return
-        val level = sensitivity()
         val heard = words.joinToString(" ") { "${it.word}(${"%.2f".format(it.conf)})" }
+        if (!WakeGate.mentionsName(words)) {
+            // Debug builds only: short phrases with no name, to see what "hey lili" is misheard as.
+            if (debuggable && words.size in 1..4) L.i("wake words heard, no name: $heard")
+            return
+        }
+        val level = sensitivity()
         val persona = WakeGate.accept(words, level)
         if (persona == null) {
             L.i("wake word rejected at ${level.label}: $heard")

@@ -6,10 +6,15 @@ package dev.badgeassistant.core
  * becomes a name, and it reports 1.00 confidence for every hit (device, 2026-12-02). Otherwise it
  * transcribes freely, so only a real name counts and confidence means something.
  */
-enum class WakeSensitivity(val label: String, val namesOnly: Boolean, val minConf: Float, val nameFirst: Boolean, val hint: String) {
-    HIGH("High", true, 0f, false, "Anything that sounds like a name. Most false starts."),
-    MEDIUM("Medium", false, 0.75f, false, "Only when the name itself is heard clearly."),
-    LOW("Low", false, 0.9f, true, "Only a clear name at the start, as in “LiLi, what's…”. Fewest false starts."),
+enum class WakeSensitivity(
+    val label: String, val namesOnly: Boolean, val minConf: Float, val nameFirst: Boolean,
+    /** Also wake on how "hey lili" is commonly misheard ("hey lady", "he really"), in a short burst only. */
+    val soundalikes: Boolean, val hint: String,
+) {
+    HIGH("High", true, 0f, false, false, "Anything that sounds like a name. Most false starts."),
+    // 0.5 and soundalikes: device, 2026-12-02, real "hey lili"s came back as lily(0.74), "hey lady", "he really".
+    MEDIUM("Medium", false, 0.5f, false, true, "“Hey LiLi” and the name on its own, heard fairly clearly."),
+    LOW("Low", false, 0.9f, true, false, "Only a clear name at the start, as in “LiLi, what's…”. Fewest false starts."),
 }
 
 /** One word of a wake-word recognizer result, with how sure the recognizer is of it (0-1). */
@@ -18,14 +23,25 @@ data class HeardWord(val word: String, val conf: Float)
 /** Decides whether a wake-word recognizer result should start a conversation. */
 object WakeGate {
     fun accept(words: List<HeardWord>, s: WakeSensitivity): Persona? {
-        val hit = names(words).firstOrNull() ?: return null
+        val hit = names(words).firstOrNull() ?: return if (s.soundalikes && soundalike(words)) Persona.LILI else null
         if (s.nameFirst && hit.index != 0) return null
         if (hit.conf < s.minConf) return null
         return hit.persona
     }
 
     /** True if any word (or "lee roy") is a persona name: worth logging even when rejected. */
-    fun mentionsName(words: List<HeardWord>): Boolean = names(words).isNotEmpty()
+    fun mentionsName(words: List<HeardWord>): Boolean = names(words).isNotEmpty() || soundalike(words)
+
+    private val GREETINGS = setOf("hey", "hi", "he", "hay", "a")
+    private val LIKE_LILI = setOf("really", "lady", "lilly", "lili", "lily", "leely", "lilli")
+    private val MERGED = setOf("haley", "hailey", "hayley") // "hey li-" run together
+
+    /** A short burst that is how "hey lili" is often transcribed: "hey lady", "he really", "haley right". */
+    private fun soundalike(words: List<HeardWord>): Boolean {
+        val w = words.map { it.word.lowercase() }.filter { it != "[unk]" }
+        if (w.size <= 3 && (0 until w.size - 1).any { w[it] in GREETINGS && w[it + 1] in LIKE_LILI }) return true
+        return w.size <= 2 && w.firstOrNull() in MERGED
+    }
 
     private data class NameHit(val index: Int, val persona: Persona, val conf: Float)
 
