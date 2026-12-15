@@ -906,3 +906,45 @@ conversation. The badge also echoes `0xE0 {06}` after the app's own close, which
   - "Show avatar on badge" in the app, or a wake word, unparks it;
   - any event the badge starts by itself while parked would unpark it too, but none has been
     seen.
+
+## 18. Long badge mic sessions (2026-12-01)
+
+- A badge mic session started with QX `0xE3 {0x11, aiType}` and left running (no silence stop) delivers
+  continuous OPUS audio, but the badge ends it by itself after about **30 s** (it sends the RCSP
+  speech-stop). 20 s and 30 s sessions arrived complete (19.8 s, 30.8 s of audio).
+- Restarting takes about 2 s (the stream starts that long after the request), so continuous listening
+  on the badge mic has a short gap every 30 s. The phone mic has no such gap.
+- At low battery (seen at 15%) the badge acknowledges `0xE3 {0x11}` but never starts the mic.
+
+## 19. Touch and swipe on the badge screen (2026-12-01)
+
+Guided test, the owner wearing the badge; every gesture marked in the app log. On each screen:
+swipe left, right, up and down, tap, long-press and double-tap the middle (above the white circle).
+
+| Screen | Swipes | Tap | Long press | Double tap |
+|---|---|---|---|---|
+| Our avatar (camera preview) | nothing | nothing | nothing | nothing |
+| Badge's own video | nothing | nothing | nothing | nothing |
+| Blank (second side press) | nothing | nothing | nothing | nothing |
+| Badge chat screen | **left: closes the chat screen** (`0xE0 {06 00}`); right, up, down: nothing | nothing | nothing | nothing |
+
+- No QX or RCSP data reaches the phone for any gesture on these screens. The firmware handles touch itself.
+- The only touch input is the **white circle** the badge draws over the avatar (`0x81 {01}`, starts a turn).
+- Side button: on the avatar it sends `0x81 {02}` (left camera mode); on the video it sends nothing and blanks the screen.
+- On the chat screen a left swipe acts as "back": the badge closes the screen, sends `0xE0 {06 00}` (the same as a side
+  press there) and drops its classic and BLE links, as for any chat close (13.2). The app treats it like the side button:
+  it ends a conversation or meeting.
+- Found during the test: the reply to the app's own battery request (`0x21` sync wrapper around `0x27`) was
+  taken for a badge press and unparked the badge. Fixed: replies to our requests are ignored (`QxParse.isReplyToUs`).
+
+### 19.1 The badge's swipe-down menu
+
+A **slow** swipe down from the top edge opens the badge's own two-level menu. First level: leaf, light,
+sound, trash, brightness, Apps and one more. Only one entry talks to the phone:
+
+| Pick | Sent to the phone | The app now |
+|---|---|---|
+| Apps -> ChatGPT | `0xE0 {05 00}` (open AI chat), then the badge's own `0xE0 {06 00}` ~0.1 s later | starts a conversation with the current persona (`QxParse.isMenuChat`) |
+| Trash | nothing | wipes the badge's media folder (the badge video); after each connect the app puts the chosen video back (`BadgeVideos.restoreIfMissing`) |
+| Light, sound, brightness, leaf | nothing | badge-only settings |
+

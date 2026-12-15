@@ -144,11 +144,24 @@ fun NetrunnerHome(frames: AvatarFrames, model: HomeModel, actions: HomeActions) 
             }
             Spacer(Modifier.weight(1f))
             val btn = TextStyle(fontFamily = HomeFonts.chakra, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(
+                    onClick = actions.onScan, modifier = Modifier.weight(1f).height(52.dp),
+                    shape = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp), border = BorderStroke(1.5.dp, Net.magenta),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Net.magenta.copy(alpha = .1f), contentColor = Net.magenta),
+                ) { Text(if (model.scan != null) "Scanning..." else "Scan", style = btn) }
+                OutlinedButton(
+                    onClick = actions.onPeople, modifier = Modifier.weight(1f).height(52.dp),
+                    shape = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp), border = BorderStroke(1.5.dp, Net.magenta),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Net.magenta.copy(alpha = .1f), contentColor = Net.magenta),
+                ) { Text("People", style = btn) }
+            }
+            Spacer(Modifier.height(12.dp))
             OutlinedButton(
-                onClick = actions.onScan, modifier = Modifier.fillMaxWidth().height(52.dp),
+                onClick = actions.onTools, modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp), border = BorderStroke(1.5.dp, Net.magenta),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = Net.magenta.copy(alpha = .1f), contentColor = Net.magenta),
-            ) { Text(if (model.scan != null) "Scanning for trackers" else "Scan for trackers", style = btn) }
+            ) { Text("Badge tools", style = btn) }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(

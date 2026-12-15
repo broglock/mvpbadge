@@ -33,6 +33,14 @@ class DebugHooksReceiver : BroadcastReceiver() {
             "dev.badgeassistant.CANCEL" -> graph.conversation.cancel()
             "dev.badgeassistant.INTRO" -> graph.playIntro()
             // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.SCAN --es action start|stop
+            // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.WIFI_SCAN
+            "dev.badgeassistant.WIFI_SCAN" -> graph.startWifiScan()
+            // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.TIMER --ei minutes 2 | --es action toggle|stop
+            "dev.badgeassistant.TIMER" -> when (intent.getStringExtra("action")) {
+                "toggle" -> graph.timerController.toggle()
+                "stop" -> graph.timerController.stop()
+                else -> graph.startTimer(intent.getIntExtra("minutes", 2))
+            }
             "dev.badgeassistant.SCAN" -> if (intent.getStringExtra("action") == "stop") graph.stopScan() else graph.startScan()
             "dev.badgeassistant.STATE" ->
                 L.i("STATE ${graph.conversation.persona.value.displayName} ${graph.conversation.state.value}")
@@ -68,6 +76,32 @@ class DebugHooksReceiver : BroadcastReceiver() {
             // adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.BADGE_CHATAUDIO
             val mac = context.getSharedPreferences("real_badge", Context.MODE_PRIVATE).getString("mac", null) ?: "36:83:00:00:10:D3"
             graph.scope.launch { runCatching { SpeakerTest(context, mac).chatScreenTest(graph.realBadge) }.onFailure { L.w("chat audio test failed", it) } }
+            return
+        }
+        if (intent.action == "dev.badgeassistant.LIVE_TEST") {
+            // temporary: adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.LIVE_TEST --es mode meeting|talk --ei seconds 30
+            graph.scope.launch {
+                runCatching {
+                    val talk = intent.getStringExtra("mode") == "talk"
+                    val file = if (talk) java.io.File(context.getExternalFilesDir(null), "live-test.aac") else null
+                    graph.pauseWakeWords()
+                    val segs = graph.liveRecorder.start(if (talk) dev.badgeassistant.listen.LiveMode.TALK else dev.badgeassistant.listen.LiveMode.MEETING, file)
+                    val job = launch { segs.collect { L.i("live: [${it.speaker}] ${it.text}") } }
+                    kotlinx.coroutines.delay(intent.getIntExtra("seconds", 30) * 1000L)
+                    graph.liveRecorder.stop()
+                    job.cancel()
+                    graph.resumeWakeWords()
+                    L.i("live test done${file?.let { ", m4a ${it.length()} bytes" } ?: ""}")
+                }.onFailure { L.w("live test failed", it) }
+            }
+            return
+        }
+        if (intent.action == "dev.badgeassistant.MIC_TEST") {
+            // throwaway spike: adb shell am broadcast -p dev.badgeassistant -a dev.badgeassistant.MIC_TEST --ei seconds 20 --es tag quiet
+            graph.scope.launch {
+                runCatching { MicTest(context, graph).run(intent.getIntExtra("seconds", 20), intent.getStringExtra("tag") ?: "test") }
+                    .onFailure { L.w("mic test failed", it) }
+            }
             return
         }
         if (intent.action == "dev.badgeassistant.BADGE_SPEAKERTEST") {

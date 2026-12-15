@@ -65,6 +65,9 @@ class HomeActions(
     val onSoundBoard: () -> Unit,
     val onSettings: () -> Unit,
     val onScan: () -> Unit = {},
+    val onPeople: () -> Unit = {},
+    /** "Badge tools": QR card, LinkedIn code, Wi-Fi radar, speaker timer. */
+    val onTools: () -> Unit = {},
 )
 
 /** The five looks of the main page, picked in Settings. */

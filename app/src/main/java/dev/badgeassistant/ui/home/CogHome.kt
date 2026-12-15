@@ -163,11 +163,24 @@ fun CogHome(frames: AvatarFrames, model: HomeModel, actions: HomeActions) {
             }
             Spacer(Modifier.weight(1f))
             val btn = TextStyle(fontFamily = HomeFonts.barlowCondensed, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(
+                    onClick = actions.onScan, modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(12.dp), border = BorderStroke(1.5.dp, Cog.sky),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cog.sky),
+                ) { Text(if (model.scan != null) "Scanning..." else "Scan for trackers", style = btn) }
+                OutlinedButton(
+                    onClick = actions.onPeople, modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(12.dp), border = BorderStroke(1.5.dp, Cog.sky),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cog.sky),
+                ) { Text("People", style = btn) }
+            }
+            Spacer(Modifier.height(12.dp))
             OutlinedButton(
-                onClick = actions.onScan, modifier = Modifier.fillMaxWidth().height(52.dp),
+                onClick = actions.onTools, modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(12.dp), border = BorderStroke(1.5.dp, Cog.sky),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Cog.sky),
-            ) { Text(if (model.scan != null) "Scanning for trackers" else "Scan for trackers", style = btn) }
+            ) { Text("Badge tools", style = btn) }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(

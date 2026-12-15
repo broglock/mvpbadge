@@ -29,6 +29,17 @@ class EndOfSpeechTest {
         assertEquals(EndOfSpeech.Result.SPEAKING, run(eos, quiet to 400, speech to 800, quiet to 500, speech to 800))
     }
 
+    // Device, 2026-12-01: a ~180 ms click (the badge speaker connecting) ended turns before the owner spoke.
+    @Test fun `a short click before speech does not end the turn`() {
+        val eos = EndOfSpeech(noSpeechTimeoutMs = 8_000, silenceMs = 1_000, maxMs = 20_000)
+        assertEquals(EndOfSpeech.Result.LISTENING, run(eos, quiet to 400, speech to 180, quiet to 1_500))
+    }
+
+    @Test fun `words with short gaps add up to speech`() {
+        val eos = EndOfSpeech(noSpeechTimeoutMs = 8_000, silenceMs = 1_000, maxMs = 20_000)
+        assertEquals(EndOfSpeech.Result.DONE, run(eos, quiet to 400, speech to 200, quiet to 80, speech to 240, quiet to 1_200))
+    }
+
     @Test fun `gives up when nobody speaks`() {
         val eos = EndOfSpeech(noSpeechTimeoutMs = 2_000, silenceMs = 1_000, maxMs = 20_000)
         assertEquals(EndOfSpeech.Result.NO_SPEECH, run(eos, quiet to 3_000))

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.badgeassistant.badge.BadgeVideos
+import dev.badgeassistant.content.ContentUpdater
 import dev.badgeassistant.core.Persona
 import dev.badgeassistant.ui.MediaVolumeSlider
 import dev.badgeassistant.ui.home.HomeStyle
@@ -42,9 +43,14 @@ fun SettingsScreen(
     persona: StateFlow<Persona>,
     onPersona: (Persona) -> Unit,
     videos: BadgeVideos,
+    contentUpdates: ContentUpdater,
     parkTimeout: ParkTimeoutStore,
     homeStyle: HomeStyleStore,
     watch: WatchStore,
+    conversations: ConversationsStore,
+    wakeSensitivity: WakeSensitivityStore,
+    card: dev.badgeassistant.card.CardStore,
+    starters: dev.badgeassistant.starter.StarterStore,
     onDone: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
@@ -70,6 +76,38 @@ fun SettingsScreen(
         }
 
         val style by homeStyle.style.collectAsState()
+        dev.badgeassistant.card.MyCardSection(card)
+
+        dev.badgeassistant.starter.StartersSection(starters)
+
+        val wakeLevel by wakeSensitivity.level.collectAsState()
+        Text("Wake word sensitivity")
+        dev.badgeassistant.core.WakeSensitivity.entries.forEach { s ->
+            Row(
+                Modifier.fillMaxWidth().selectable(selected = wakeLevel == s, onClick = { wakeSensitivity.set(s) }),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = wakeLevel == s, onClick = { wakeSensitivity.set(s) })
+                Column {
+                    Text(s.label)
+                    Text(s.hint, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        val conversationsOn by conversations.enabled.collectAsState()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Conversations and recordings")
+                Text(
+                    "Say “meet my friend John” to remember a conversation, or “start recording” to record a talk. Off: nothing is recorded or remembered.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(checked = conversationsOn, onCheckedChange = { conversations.set(it) })
+        }
+
         val watchOn by watch.enabled.collectAsState()
         val watchMin by watch.minutes.collectAsState()
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -122,8 +160,9 @@ fun SettingsScreen(
 
         val currentVideo by videos.current.collectAsState()
         val videoStatus by videos.status.collectAsState()
+        val clips by videos.clips.collectAsState()
         Text("Badge video (plays when the badge shows nothing else)")
-        videos.clips.forEach { clip ->
+        clips.forEach { clip ->
             Row(
                 Modifier.fillMaxWidth().selectable(selected = currentVideo == clip.id, onClick = { videos.choose(clip.id) }),
                 verticalAlignment = Alignment.CenterVertically,
@@ -139,6 +178,23 @@ fun SettingsScreen(
                 is BadgeVideos.Status.Failed -> "Couldn't put \"${st.clip.title}\" on the badge: ${st.reason}."
                 BadgeVideos.Status.Idle -> ""
             },
+        )
+
+        val updateStatus by contentUpdates.status.collectAsState()
+        val busy = updateStatus is ContentUpdater.Status.Checking || updateStatus is ContentUpdater.Status.Downloading
+        Button(onClick = { contentUpdates.check { videos.reload() } }, enabled = !busy) {
+            Text("Check for new badge videos")
+        }
+        Text(
+            when (val st = updateStatus) {
+                ContentUpdater.Status.Checking -> "Looking for new videos\u2026"
+                is ContentUpdater.Status.Downloading -> "Downloading ${st.done + 1} of ${st.total}\u2026"
+                is ContentUpdater.Status.Updated -> "Added ${st.files} file(s). Pick one above to put it on the badge."
+                ContentUpdater.Status.UpToDate -> "Already up to date."
+                is ContentUpdater.Status.Failed -> "Couldn't check: ${st.reason}."
+                ContentUpdater.Status.Idle -> "New videos are fetched from the project's public repo; the app itself still needs a rebuild."
+            },
+            style = MaterialTheme.typography.bodySmall,
         )
 
         val parkMinutes by parkTimeout.minutes.collectAsState()

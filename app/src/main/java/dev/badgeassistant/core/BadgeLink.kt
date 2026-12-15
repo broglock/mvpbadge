@@ -7,6 +7,10 @@ sealed interface BadgeEvent {
     data object Tap : BadgeEvent
     /** The badge's own talk control was pressed and the badge is already recording the owner. */
     data object Talk : BadgeEvent
+    /** A side-button press while the badge showed our avatar (the badge then plays its own video). */
+    data object SidePress : BadgeEvent
+    /** The side button on the badge's chat screen: leave to the badge video; ends things, never starts them. */
+    data object LeftChat : BadgeEvent
     data class Button(val index: Int) : BadgeEvent
 }
 

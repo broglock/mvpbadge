@@ -34,6 +34,10 @@ class MainActivity : ComponentActivity() {
     private var showSettings by mutableStateOf(false)
     private var showSounds by mutableStateOf(false)
     private var showScan by mutableStateOf(false)
+    private var showPeople by mutableStateOf(false)
+    private var showTools by mutableStateOf(false)
+    private var showWifi by mutableStateOf(false)
+    private var showTimer by mutableStateOf(false)
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -54,7 +58,8 @@ class MainActivity : ComponentActivity() {
                     val inset = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
                     val style by graph.homeStyle.style.collectAsState()
                     // dark status-bar icons over the two light styles, light icons everywhere else
-                    val lightBars = !showSounds && !showSettings && !showScan && style.light
+                    val live by graph.liveController.live.collectAsState()
+                    val lightBars = live == null && !showSounds && !showSettings && !showScan && !showPeople && style.light
                     val view = LocalView.current
                     SideEffect {
                         WindowCompat.getInsetsController(window, view).apply {
@@ -62,7 +67,49 @@ class MainActivity : ComponentActivity() {
                             isAppearanceLightNavigationBars = lightBars
                         }
                     }
-                    if (showScan) {
+                    val current = live
+                    if (current != null) {
+                        // A meeting or recording takes over the screen until it ends, then the previous screen returns.
+                        val detail = if (current.kind == dev.badgeassistant.listen.LiveMode.MEETING)
+                            graph.memoryStore.memory.value.people.lastOrNull { it.name == current.title }?.detail else null
+                        androidx.compose.foundation.layout.Box(Modifier.background(dev.badgeassistant.ui.live.LiveBg).then(inset)) {
+                            dev.badgeassistant.ui.live.LiveScreen(current, detail) { graph.liveController.stop() }
+                        }
+                    } else if (showPeople) {
+                        androidx.compose.foundation.layout.Box(Modifier.background(dev.badgeassistant.ui.live.LiveBg).then(inset)) {
+                            dev.badgeassistant.ui.people.PeopleScreen(graph.memoryStore, onOpen = { graph.liveController.retryPending() }) { showPeople = false }
+                        }
+                    } else if (showTimer) {
+                        androidx.compose.foundation.layout.Box(Modifier.background(androidx.compose.ui.graphics.Color.Black).then(inset)) {
+                            dev.badgeassistant.ui.timer.TimerPhoneScreen(graph.timerController, onStart = { graph.startTimer(it) }) { showTimer = false }
+                        }
+                    } else if (showWifi) {
+                        androidx.compose.foundation.layout.Box(Modifier.background(androidx.compose.ui.graphics.Color(dev.badgeassistant.scan.RadarPainter.BG)).then(inset)) {
+                            dev.badgeassistant.ui.scan.WifiScanScreen(graph.wifiScan, onStart = { graph.startWifiScan() }) { showWifi = false }
+                        }
+                    } else if (showTools) {
+                        var toolStatus by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
+                        androidx.compose.foundation.layout.Box(inset) {
+                            dev.badgeassistant.ui.tools.ToolsScreen(
+                                listOf(
+                                    dev.badgeassistant.ui.tools.Tool("Show my card", "A QR code with your details, 60 seconds on the badge.") {
+                                        toolStatus = graph.showCard(dev.badgeassistant.card.CardController.Which.CARD)
+                                    },
+                                    dev.badgeassistant.ui.tools.Tool("Show my LinkedIn", "Your LinkedIn link as a QR code, 60 seconds on the badge.") {
+                                        toolStatus = graph.showCard(dev.badgeassistant.card.CardController.Which.LINKEDIN)
+                                    },
+                                    dev.badgeassistant.ui.tools.Tool("Hide the code", "Back to the avatar.") { graph.cardController.hide(); toolStatus = null },
+                                    dev.badgeassistant.ui.tools.Tool("Speaker timer", "A countdown ring on the badge for your talk; the side button pauses it.") {
+                                        showTools = false; showTimer = true
+                                    },
+                                    dev.badgeassistant.ui.tools.Tool("Scan Wi-Fi", "Checks networks around you and the one you're on, about 30 seconds.") {
+                                        showTools = false; showWifi = true // its Scan button asks for location permission first
+                                    },
+                                ),
+                                toolStatus,
+                            ) { showTools = false }
+                        }
+                    } else if (showScan) {
                         androidx.compose.runtime.LaunchedEffect(Unit) { graph.proactiveWatch.acknowledge() }
                         androidx.compose.foundation.layout.Box(Modifier.background(androidx.compose.ui.graphics.Color(dev.badgeassistant.scan.RadarPainter.BG)).then(inset)) {
                             dev.badgeassistant.ui.scan.ScanScreen(graph.trackerScan, onStart = { graph.startScan() }, onStop = { graph.stopScan() }) { showScan = false }
@@ -74,7 +121,7 @@ class MainActivity : ComponentActivity() {
                     } else if (showSettings) {
                         androidx.compose.foundation.layout.Box(inset) {
                             SettingsScreen(graph.keys, graph.badgeMode, graph.conversation.persona, graph.conversation::choosePersona,
-                                graph.badgeVideos, graph.parkTimeout, graph.homeStyle, graph.watchStore) { showSettings = false }
+                                graph.badgeVideos, graph.contentUpdates, graph.parkTimeout, graph.homeStyle, graph.watchStore, graph.conversations, graph.wakeSensitivity, graph.cardStore, graph.starters) { showSettings = false }
                         }
                     } else {
                         val shown by graph.badge.shown.collectAsState()
@@ -93,6 +140,8 @@ class MainActivity : ComponentActivity() {
                                 onSoundBoard = { showSounds = true },
                                 onSettings = { showSettings = true },
                                 onScan = { showScan = true },
+                                onPeople = { showPeople = true },
+                                onTools = { showTools = true },
                             ),
                         )
                     }

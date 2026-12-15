@@ -15,6 +15,9 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import dev.badgeassistant.android.L
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import dev.badgeassistant.listen.LiveMode
 import kotlinx.coroutines.launch
 
 /** Keeps the assistant alive with the phone in a pocket (foreground, microphone type). */
@@ -35,11 +38,19 @@ class AssistantService : LifecycleService() {
             graph.proactiveWatch.alert.collect { a -> if (a != null) alertNotification(a) else cancelAlert() }
         }
         lifecycleScope.launch {
-            combine(graph.conversation.persona, graph.conversation.state, graph.realBadge.parked) { p, s, parked ->
-                val text = "${p.displayName} · ${s.name.lowercase()}"
-                if (parked) "$text · badge on its video" to true else text to false
-            }.collect { (text, parked) ->
-                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text, parked))
+            val liveHeader = graph.liveController.live
+                .map { it?.let { l -> Triple(l.kind, l.title, l.startMs) } }
+                .distinctUntilChanged()
+            combine(graph.conversation.persona, graph.conversation.state, graph.realBadge.parked, liveHeader) { p, s, parked, live ->
+                val text = when {
+                    live?.first == LiveMode.MEETING -> "Meeting with ${live.second}"
+                    live?.first == LiveMode.TALK -> "Recording"
+                    parked -> "${p.displayName} · ${s.name.lowercase()} · badge on its video"
+                    else -> "${p.displayName} · ${s.name.lowercase()}"
+                }
+                Triple(text, parked && live == null, live)
+            }.collect { (text, parked, live) ->
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text, parked, live?.first, live?.third))
             }
         }
     }
@@ -49,6 +60,7 @@ class AssistantService : LifecycleService() {
         when (intent?.action) {
             ACTION_TALK -> graph.trigger()
             ACTION_SHOW_AVATAR -> graph.realBadge.unpark("notification button")
+            ACTION_STOP_LIVE -> graph.liveController.stop()
         }
         return START_STICKY
     }
@@ -85,7 +97,7 @@ class AssistantService : LifecycleService() {
         getSystemService(NotificationManager::class.java).cancel(ALERT_ID)
     }
 
-    private fun notification(text: String, parked: Boolean = false): Notification {
+    private fun notification(text: String, parked: Boolean = false, live: LiveMode? = null, liveStart: Long? = null): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val talk = PendingIntent.getService(
             this, 1, Intent(this, AssistantService::class.java).setAction(ACTION_TALK), PendingIntent.FLAG_IMMUTABLE,
@@ -93,13 +105,24 @@ class AssistantService : LifecycleService() {
         val showAvatar = PendingIntent.getService(
             this, 2, Intent(this, AssistantService::class.java).setAction(ACTION_SHOW_AVATAR), PendingIntent.FLAG_IMMUTABLE,
         )
+        val stopLive = PendingIntent.getService(
+            this, 4, Intent(this, AssistantService::class.java).setAction(ACTION_STOP_LIVE), PendingIntent.FLAG_IMMUTABLE,
+        )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Badge Assistant")
             .setContentText(text)
             .setContentIntent(open)
-            .addAction(0, "Talk", talk)
-            .apply { if (parked) addAction(0, "Show avatar on badge", showAvatar) }
+            .apply {
+                if (live != null && liveStart != null) {
+                    // elapsed time, kept running by the system
+                    setUsesChronometer(true).setWhen(liveStart).setShowWhen(true)
+                    addAction(0, if (live == LiveMode.MEETING) "Stop conversation" else "Stop recording", stopLive)
+                } else {
+                    addAction(0, "Talk", talk)
+                    if (parked) addAction(0, "Show avatar on badge", showAvatar)
+                }
+            }
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -112,6 +135,7 @@ class AssistantService : LifecycleService() {
         private const val ALERT_ID = 2
         const val ACTION_TALK = "dev.badgeassistant.TALK"
         const val ACTION_SHOW_AVATAR = "dev.badgeassistant.SHOW_AVATAR"
+        const val ACTION_STOP_LIVE = "dev.badgeassistant.STOP_LIVE"
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, AssistantService::class.java))

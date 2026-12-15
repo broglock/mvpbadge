@@ -26,6 +26,10 @@ class Conversation(
     private val followUpTimeoutMs: Long = 6_000,
     private val log: (String) -> Unit = {},
     private val intro: IntroPlayer? = null,
+    /** Memory context for the prompt, given what the owner just said; blank for none. */
+    private val memoryContext: (utterance: String) -> String = { "" },
+    /** App commands (meetings, recordings, card, timer...); see [CommandOutcome]. */
+    private val onCommand: suspend (Persona, Command) -> CommandOutcome = { _, _ -> CommandOutcome.NotHandled },
 ) {
     private val _state = MutableStateFlow(AvatarState.IDLE)
     val state: StateFlow<AvatarState> = _state.asStateFlow()
@@ -67,15 +71,31 @@ class Conversation(
     }
 
     private suspend fun runSession(firstText: String?) {
-        val p = _persona.value
+        var p = _persona.value
         val history = mutableListOf<Turn>()
+        var sessionContext = "" // added by commands that continue the conversation (a close contact's greeting notes)
+        var replyTo: ((String) -> Unit)? = null // wants the next reply (a close contact's greeting)
         try {
             var pending = firstText
             var timeout = firstListenTimeoutMs
             while (true) {
-                val text = pending ?: hear(p, timeout) ?: break
+                var text = pending ?: hear(p, timeout) ?: break
                 pending = null
                 timeout = followUpTimeoutMs
+
+                // "Leeroy, what do you think?" mid-conversation hands over; the history carries on.
+                val switch = PersonaSwitch.leading(text)
+                if (switch != null) {
+                    val (who, rest) = switch
+                    if (who != p) {
+                        log("switched to ${who.displayName}")
+                        p = who
+                        _persona.value = who
+                        setState(p, AvatarState.LISTENING)
+                    }
+                    if (rest.isBlank()) continue // just the name: listen for the question
+                    text = rest
+                }
 
                 if (EndMatcher.matches(text)) {
                     log("closing reply: $text")
@@ -92,13 +112,30 @@ class Conversation(
                     continue
                 }
 
+                val command = CommandMatcher.match(text)
+                when (val outcome = if (command != null) onCommand(p, command) else CommandOutcome.NotHandled) {
+                    CommandOutcome.NotHandled -> {}
+                    is CommandOutcome.Done -> {
+                        log("command handled: $command")
+                        outcome.say?.let { speak(p, it) }
+                        break
+                    }
+                    is CommandOutcome.Continue -> {
+                        log("command continues the conversation: $command")
+                        sessionContext += "\n" + outcome.context
+                        replyTo = outcome.onReply
+                    }
+                }
+
                 if (keys.get().isNullOrBlank()) {
                     speak(p, ErrorLines.NO_KEY)
                     break
                 }
 
                 history += Turn(Role.USER, text)
-                val reply = respond(p, history.toList()) ?: break
+                val reply = respond(p, history.toList(), (memoryContext(text) + sessionContext).trim()) ?: break
+                replyTo?.invoke(reply)
+                replyTo = null
                 history += Turn(Role.ASSISTANT, reply)
             }
         } finally {
@@ -119,12 +156,12 @@ class Conversation(
     }
 
     /** Streams and speaks the reply; returns the full reply text, or null if the session should end. */
-    private suspend fun respond(p: Persona, history: List<Turn>): String? {
+    private suspend fun respond(p: Persona, history: List<Turn>, memory: String): String? {
         setState(p, AvatarState.THINKING)
         val full = StringBuilder()
         val sentences = SentenceAccumulator()
         try {
-            brain.reply(p, history).collect { delta ->
+            brain.reply(p, history, memory).collect { delta ->
                 full.append(delta)
                 sentences.push(delta).forEach { speak(p, it) }
             }

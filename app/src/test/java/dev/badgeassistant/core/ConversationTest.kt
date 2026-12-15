@@ -34,9 +34,11 @@ class ScriptedBrain : Brain {
 
     val scripts = ArrayDeque<Script>()
     val calls = mutableListOf<Pair<Persona, List<Turn>>>()
+    val memories = mutableListOf<String>()
 
-    override fun reply(persona: Persona, history: List<Turn>): Flow<String> {
+    override fun reply(persona: Persona, history: List<Turn>, memory: String): Flow<String> {
         calls += persona to history
+        memories += memory
         val s = scripts.removeFirstOrNull() ?: Script(listOf("Okay."))
         return flow {
             s.gate?.await()
@@ -90,12 +92,78 @@ class ConversationTest {
     private val badge = RecordingBadge(voice)
     private val intro = RecordingIntroPlayer()
 
-    private fun TestScope.conversation(ears: Ears, key: String? = "sk") =
+    private fun TestScope.conversation(
+        ears: Ears, key: String? = "sk", memoryContext: (String) -> String = { "" },
+        onCommand: suspend (Persona, Command) -> CommandOutcome = { _, _ -> CommandOutcome.NotHandled },
+    ) =
         Conversation(
             badge, ears, brain, voice, FixedKeys(key),
             CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()),
             intro = intro,
+            memoryContext = memoryContext,
+            onCommand = onCommand,
         )
+
+    @Test fun sayingTheOtherNameMidConversationSwitchesPersona() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("hello"), Heard.Text("Leeroy, what do you think?"), Heard.Nothing))
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf(Persona.LILI, Persona.LEEROY), brain.calls.map { it.first })
+        assertEquals("what do you think?", brain.calls[1].second.last().text)
+        assertEquals(3, brain.calls[1].second.size) // LiLi's exchange carries over
+        assertEquals(Persona.LEEROY, c.persona.value)
+    }
+
+    @Test fun handsCommandsToOnCommand() = runTest {
+        val got = mutableListOf<Command>()
+        val c = conversation(ScriptedEars(Heard.Text("meet my friend John"), Heard.Nothing), onCommand = { _, cmd -> got += cmd; CommandOutcome.Done() })
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf<Command>(Command.Meet("John")), got)
+        assertEquals(0, brain.calls.size)
+    }
+
+    @Test fun doneSaysItsLineAndEnds() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("show my card"), Heard.Text("hello")), onCommand = { _, _ -> CommandOutcome.Done("Scan away!") })
+        c.trigger(); advanceUntilIdle()
+        assertTrue(voice.spoken.map { it.second }.contains("Scan away!"))
+        assertEquals(0, brain.calls.size)
+    }
+
+    @Test fun continueAddsContextAndReplies() = runTest {
+        brain.scripts += ScriptedBrain.Script(listOf("Hi Anna."))
+        brain.scripts += ScriptedBrain.Script(listOf("Sure."))
+        val c = conversation(
+            ScriptedEars(Heard.Text("meet my wife Anna"), Heard.Text("what is he like"), Heard.Nothing),
+            onCommand = { _, cmd -> if (cmd is Command.Meet) CommandOutcome.Continue("CTX") else CommandOutcome.NotHandled },
+        )
+        c.trigger(); advanceUntilIdle()
+        assertEquals(2, brain.calls.size)
+        assertEquals("meet my wife Anna", brain.calls[0].second.last().text)
+        assertTrue(brain.memories[0].contains("CTX"))
+        assertTrue(brain.memories[1].contains("CTX"))
+    }
+
+    @Test fun continueReportsTheReply() = runTest {
+        brain.scripts += ScriptedBrain.Script(listOf("Hi Anna."))
+        val got = mutableListOf<String>()
+        val c = conversation(
+            ScriptedEars(Heard.Text("meet my wife Anna"), Heard.Nothing),
+            onCommand = { _, _ -> CommandOutcome.Continue("CTX") { got += it } },
+        )
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf("Hi Anna."), got)
+    }
+
+    @Test fun unhandledCommandGoesToTheBrain() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("meet my friend John"), Heard.Nothing), onCommand = { _, _ -> CommandOutcome.NotHandled })
+        c.trigger(); advanceUntilIdle()
+        assertEquals(1, brain.calls.size)
+    }
+
+    @Test fun passesMemoryContextToBrain() = runTest {
+        val c = conversation(ScriptedEars(Heard.Text("hello"), Heard.Nothing), memoryContext = { "MEMORY:$it" })
+        c.trigger(); advanceUntilIdle()
+        assertEquals(listOf("MEMORY:hello"), brain.memories)
+    }
 
     @Test fun choosingAPersonaWhileIdleShowsItRightAway() = runTest {
         val c = conversation(ScriptedEars())

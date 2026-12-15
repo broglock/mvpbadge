@@ -26,6 +26,10 @@ object Qx {
     const val BIND = 0x60
     const val BIND_REPLY = 0x61
     const val BATTERY = 0x27
+    /** Wraps every reply to [REQ_DATA]: {00, mask} before, {01, mask} after (docs/zrun-protocol.md 4.5). */
+    const val DATA_SYNC = 0x21
+    const val DATA_22 = 0x22 // sent for REQ_DATA mask 01
+    const val DATA_24 = 0x24 // sent for REQ_DATA mask 04
     const val REQ_DATA = 0x29
     const val CAMERA = 0x81
     const val FILE_STATE = 0x87
@@ -124,6 +128,16 @@ class QxAssembler(private val maxBuffer: Int = 4096) {
 data class BadgeInfo(val screenW: Int, val screenH: Int, val pictureW: Int, val pictureH: Int, val freeKb: Long)
 
 object QxParse {
+    /**
+     * "Open the AI chat screen" (`0xE0 {05}`) when no chat screen of ours is open: the owner picked
+     * Apps -> ChatGPT in the badge's swipe-down menu (device, 2026-12-01). The badge closes it again
+     * ~0.1 s later unless an app answers.
+     */
+    fun isMenuChat(cmd: Int, first: Int?, chatOpen: Boolean): Boolean = cmd == Qx.CHAT_EVENT && first == 5 && !chatOpen
+
+    /** Replies to the phone's own requests (acks, info, battery and its data-sync wrapper): never a badge press. */
+    fun isReplyToUs(cmd: Int): Boolean = cmd in setOf(Qx.RESPONSE, Qx.BADGE_INFO, Qx.BIND_REPLY, Qx.BATTERY, Qx.DATA_SYNC, Qx.DATA_22, Qx.DATA_24)
+
     private fun u16(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
 
     /** 0xC7 sub-command 1. */
