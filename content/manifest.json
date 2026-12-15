@@ -3,8 +3,8 @@
     {
       "path": "clips/clips.json",
       "source": "app/src/main/assets/clips/clips.json",
-      "sha256": "61b2e53cb58d519417616a288cafe8746139a511539ccbb914cfe4d82df42438",
-      "bytes": 412
+      "sha256": "84d5d5b7933dfc019d901a426c3c1882d0e440bac029a14ff39bf9206a213d1f",
+      "bytes": 504
     },
     {
       "path": "clips/cyberdefender_leeroy.avi",
@@ -17,6 +17,12 @@
       "source": "app/src/main/assets/clips/cyberdefender_lili.avi",
       "sha256": "1129754fd56d975162f6b96bc8443196bb5a601a5979b2fb0159a7debd650758",
       "bytes": 389492
+    },
+    {
+      "path": "clips/figure_test.avi",
+      "source": "app/src/main/assets/clips/figure_test.avi",
+      "sha256": "8e1b983eabc1d31afbe677a2d999547f0ff6971e198bc28319025f8e5f4ca41a",
+      "bytes": 225060
     },
     {
       "path": "clips/mvp_cog.avi",

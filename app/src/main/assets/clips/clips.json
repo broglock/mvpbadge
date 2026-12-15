@@ -18,5 +18,10 @@
     "id": "my_figure",
     "title": "My figure",
     "file": "my_figure.avi"
+  },
+  {
+    "id": "figure_test",
+    "title": "Figure test",
+    "file": "figure_test.avi"
   }
 ]
