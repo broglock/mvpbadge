@@ -1,32 +1,32 @@
 {
   "files": [
     {
+      "path": "clips/avatar_turnaround.avi",
+      "source": "content/clips/avatar_turnaround.avi",
+      "sha256": "fadae3f63dc1d251238a95ce6bf95b382510fb25e6f1d9dda1872100b44776ec",
+      "bytes": 315850
+    },
+    {
       "path": "clips/clips.json",
-      "source": "app/src/main/assets/clips/clips.json",
-      "sha256": "84d5d5b7933dfc019d901a426c3c1882d0e440bac029a14ff39bf9206a213d1f",
-      "bytes": 504
+      "source": "content/clips/clips.json",
+      "sha256": "0910431ff75e39f506c17515d257101106d11ce95ade03debc6f74ad38c88296",
+      "bytes": 522
     },
     {
       "path": "clips/cyberdefender_leeroy.avi",
-      "source": "app/src/main/assets/clips/cyberdefender_leeroy.avi",
+      "source": "content/clips/cyberdefender_leeroy.avi",
       "sha256": "5a675c50ece47f8d9c9e41fc909c89d2762d8e803d2bed556247dc160eef9b4a",
       "bytes": 333656
     },
     {
       "path": "clips/cyberdefender_lili.avi",
-      "source": "app/src/main/assets/clips/cyberdefender_lili.avi",
+      "source": "content/clips/cyberdefender_lili.avi",
       "sha256": "1129754fd56d975162f6b96bc8443196bb5a601a5979b2fb0159a7debd650758",
       "bytes": 389492
     },
     {
-      "path": "clips/mvp_cog.avi",
-      "source": "app/src/main/assets/clips/mvp_cog.avi",
-      "sha256": "17b6652a10f29228ca03caf225165c4644c63f3e3ab16a6c5a80ee1ec07963cc",
-      "bytes": 377672
-    },
-    {
       "path": "clips/my_figure.avi",
-      "source": "app/src/main/assets/clips/my_figure.avi",
+      "source": "content/clips/my_figure.avi",
       "sha256": "c9304c2f0b0bc9caf7df738fe1c3d47b46ab5333f4dcf363ec8d0262958dfd90",
       "bytes": 225040
     }
