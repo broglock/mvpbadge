@@ -19,12 +19,6 @@
       "bytes": 389492
     },
     {
-      "path": "clips/figure_test.avi",
-      "source": "app/src/main/assets/clips/figure_test.avi",
-      "sha256": "8e1b983eabc1d31afbe677a2d999547f0ff6971e198bc28319025f8e5f4ca41a",
-      "bytes": 225060
-    },
-    {
       "path": "clips/mvp_cog.avi",
       "source": "app/src/main/assets/clips/mvp_cog.avi",
       "sha256": "17b6652a10f29228ca03caf225165c4644c63f3e3ab16a6c5a80ee1ec07963cc",
