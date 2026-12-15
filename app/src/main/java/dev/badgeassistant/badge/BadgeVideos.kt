@@ -2,6 +2,7 @@ package dev.badgeassistant.badge
 
 import android.content.Context
 import dev.badgeassistant.android.L
+import dev.badgeassistant.content.ContentStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,9 +13,14 @@ import org.json.JSONArray
  * The looping clips the badge plays on its own whenever nothing else is on screen (its wallpaper,
  * docs/zrun-protocol.md section 16). The badge holds one at a time; the app carries them all
  * (assets/clips, rendered by tools/avatar/render_defender.py, render_mvp_cog.py and
- * render_turntable.py) and swaps.
+ * render_turntable.py) and swaps. Clips fetched by [ContentStore] win over the packaged ones.
  */
-class BadgeVideos(private val context: Context, private val badge: RealBadge, private val scope: CoroutineScope) {
+class BadgeVideos(
+    private val context: Context,
+    private val badge: RealBadge,
+    private val scope: CoroutineScope,
+    private val content: ContentStore,
+) {
     data class Clip(val id: String, val title: String, val file: String)
 
     sealed interface Status {
@@ -24,10 +30,17 @@ class BadgeVideos(private val context: Context, private val badge: RealBadge, pr
         data class Failed(val clip: Clip, val reason: String) : Status
     }
 
-    val clips: List<Clip> = runCatching {
-        val a = JSONArray(context.assets.open("clips/clips.json").bufferedReader().readText())
+    private val _clips = MutableStateFlow(readClips())
+    /** The clips on offer; grows when [reload] runs after a content update. */
+    val clips: StateFlow<List<Clip>> = _clips
+
+    private fun readClips(): List<Clip> = runCatching {
+        val a = JSONArray(content.text("clips/clips.json"))
         (0 until a.length()).map { i -> a.getJSONObject(i).let { Clip(it.getString("id"), it.getString("title"), it.getString("file")) } }
     }.getOrDefault(emptyList())
+
+    /** Re-reads the clip list after new content has been fetched. */
+    fun reload() { _clips.value = readClips() }
 
     private val prefs = context.getSharedPreferences("badge_video", Context.MODE_PRIVATE)
     private val _current = MutableStateFlow(prefs.getString("current", null))
@@ -46,7 +59,7 @@ class BadgeVideos(private val context: Context, private val badge: RealBadge, pr
     }
 
     fun choose(id: String) {
-        val clip = clips.firstOrNull { it.id == id } ?: return
+        val clip = _clips.value.firstOrNull { it.id == id } ?: return
         if (_status.value is Status.Uploading) return
         _status.value = Status.Uploading(clip)
         scope.launch {
@@ -59,7 +72,7 @@ class BadgeVideos(private val context: Context, private val badge: RealBadge, pr
                     Status.Done(clip)
                 }
                 else -> {
-                    val data = context.assets.open("clips/${clip.file}").readBytes()
+                    val data = content.bytes("clips/${clip.file}")
                     val replaced = badge.replaceWallpaper(data, fileName)
                     if (replaced != null) Status.Done(clip) else Status.Failed(clip, "upload failed")
                 }

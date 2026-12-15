@@ -44,7 +44,10 @@ class AssistantGraph private constructor(context: Context) {
     /** The real badge over Bluetooth (docs/zrun-protocol.md); connects in [start] when allowed. */
     val realBadge = RealBadge(context, scope)
     val frames = AvatarFrames(context.assets)
-    val badgeVideos = BadgeVideos(context, realBadge, scope)
+    /** Content fetched from the public repo, falling back to what is packaged in the APK. */
+    val content = dev.badgeassistant.content.ContentStore(context)
+    val badgeVideos = BadgeVideos(context, realBadge, scope, content)
+    val contentUpdates = dev.badgeassistant.content.ContentUpdater(content, scope)
     val soundBoard = dev.badgeassistant.sounds.SoundBoard(context, realBadge, scope)
     val badgeMode = BadgeModeStore(context)
     /** Minutes on the badge's own video before the avatar returns by itself (Settings). */

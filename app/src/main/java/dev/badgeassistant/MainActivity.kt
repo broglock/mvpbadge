@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
                     } else if (showSettings) {
                         androidx.compose.foundation.layout.Box(inset) {
                             SettingsScreen(graph.keys, graph.badgeMode, graph.conversation.persona, graph.conversation::choosePersona,
-                                graph.badgeVideos, graph.parkTimeout, graph.homeStyle, graph.watchStore, graph.conversations, graph.wakeSensitivity, graph.cardStore, graph.starters) { showSettings = false }
+                                graph.badgeVideos, graph.contentUpdates, graph.parkTimeout, graph.homeStyle, graph.watchStore, graph.conversations, graph.wakeSensitivity, graph.cardStore, graph.starters) { showSettings = false }
                         }
                     } else {
                         val shown by graph.badge.shown.collectAsState()
