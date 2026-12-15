@@ -11,7 +11,8 @@ import org.json.JSONArray
 /**
  * The looping clips the badge plays on its own whenever nothing else is on screen (its wallpaper,
  * docs/zrun-protocol.md section 16). The badge holds one at a time; the app carries them all
- * (assets/clips, rendered by tools/avatar/render_defender.py and render_mvp_cog.py) and swaps.
+ * (assets/clips, rendered by tools/avatar/render_defender.py, render_mvp_cog.py and
+ * render_turntable.py) and swaps.
  */
 class BadgeVideos(private val context: Context, private val badge: RealBadge, private val scope: CoroutineScope) {
     data class Clip(val id: String, val title: String, val file: String)
