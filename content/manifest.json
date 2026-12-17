@@ -9,8 +9,8 @@
     {
       "path": "clips/clips.json",
       "source": "content/clips/clips.json",
-      "sha256": "0910431ff75e39f506c17515d257101106d11ce95ade03debc6f74ad38c88296",
-      "bytes": 522
+      "sha256": "563eb7a564950cb912fd17ef23c2bb459565baf5ce4c4a3626a32ad0a1d76b30",
+      "bytes": 599
     },
     {
       "path": "clips/cyberdefender_leeroy.avi",
@@ -29,6 +29,12 @@
       "source": "content/clips/my_figure.avi",
       "sha256": "c9304c2f0b0bc9caf7df738fe1c3d47b46ab5333f4dcf363ec8d0262958dfd90",
       "bytes": 225040
+    },
+    {
+      "path": "clips/sprout.avi",
+      "source": "content/clips/sprout.avi",
+      "sha256": "fb13938ec285cd1a363c5c40d07494738c3fa8aa0771b40e0370861264ce1808",
+      "bytes": 219350
     }
   ]
 }
